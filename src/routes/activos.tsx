@@ -33,12 +33,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  DEFAULT_WEEKLY_IMAGE_ASPECT_RATIO,
   WEEKLY_IMAGE_ASPECT_RATIO_LABELS,
   WEEKLY_IMAGE_ASPECT_RATIOS,
   analyzeAssetImageTags,
   calculateWeeklyBatchPlan,
   generateWeeklyImagePromptsWithAI,
+  resolveWeeklyImageAspectRatio,
   summarizeWeeklyBatchPlan,
   type WeeklyImageAspectRatio,
   type WeeklyVisualPromptItem,
@@ -71,12 +71,19 @@ import {
   isLowStock,
   parseTags,
   readImageDimensions,
+  sampleRobleAssets,
   validateAssetFile,
   validateImageDimensions,
   type Asset,
 } from "@/lib/data";
-import { useBranchStore } from "@/lib/store";
+import { useBranchStore, useTenantStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import {
+  buildAssetStorageObjectPath,
+  filterRowsByEmpresaId,
+  isMissingMultitenantSchemaError,
+  normalizeTenantConfig,
+} from "@/lib/tenant";
 
 /** Cantidades de piezas ofrecidas en el generador de prompts. */
 const WEEKLY_PROMPT_COUNT_OPTIONS = [1, 3, 5] as const;
@@ -122,6 +129,11 @@ function mapRowToAsset(d: any, index: number): Asset {
 
 function Activos() {
   const { sucursalActiva } = useBranchStore();
+  const { empresaActiva } = useTenantStore();
+  const tenantCfg = normalizeTenantConfig(
+    empresaActiva?.configuracion,
+    empresaActiva?.plan ?? "emprendedor",
+  );
   const { session } = useAuthSession();
   const { prompts: openPromptsOnLoad } = Route.useSearch();
   const [assetsList, setAssetsList] = useState<Asset[]>([]);
@@ -136,9 +148,9 @@ function Activos() {
     name: string;
   } | null>(null);
   const [isPromptsDialogOpen, setIsPromptsDialogOpen] = useState(false);
-  const [promptCount, setPromptCount] = useState<number>(3);
+  const [promptCount, setPromptCount] = useState<number>(tenantCfg.cantidad_piezas_defecto);
   const [promptAspectRatio, setPromptAspectRatio] = useState<WeeklyImageAspectRatio>(
-    DEFAULT_WEEKLY_IMAGE_ASPECT_RATIO,
+    resolveWeeklyImageAspectRatio(tenantCfg.ratio_imagen_defecto),
   );
   const [promptCampaign, setPromptCampaign] = useState("");
   const [isGeneratingPrompts, setIsGeneratingPrompts] = useState(false);
@@ -167,6 +179,11 @@ function Activos() {
   }, [openPromptsOnLoad]);
 
   useEffect(() => {
+    setPromptCount(tenantCfg.cantidad_piezas_defecto);
+    setPromptAspectRatio(resolveWeeklyImageAspectRatio(tenantCfg.ratio_imagen_defecto));
+  }, [tenantCfg.cantidad_piezas_defecto, tenantCfg.ratio_imagen_defecto]);
+
+  useEffect(() => {
     setTag("Todos");
 
     if (!sucursalActiva) {
@@ -176,7 +193,10 @@ function Activos() {
 
     const fetchActivos = async () => {
       if (!supabase) {
-        setAssetsList(sampleAssets);
+        const targetEmpresaId =
+          sucursalActiva.empresa_id ?? empresaActiva?.id ?? "emp-cafe-don-juan";
+        const pool = [...sampleAssets, ...sampleRobleAssets];
+        setAssetsList(filterRowsByEmpresaId(pool, targetEmpresaId));
         return;
       }
 
@@ -252,7 +272,12 @@ function Activos() {
 
     try {
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const fileName = `${sucursalActiva.id}/${Date.now()}-${safeName}`;
+      const tenantEmpresaId = sucursalActiva.empresa_id ?? empresaActiva?.id;
+      const fileName = buildAssetStorageObjectPath(
+        sucursalActiva.id,
+        safeName,
+        tenantEmpresaId,
+      );
 
       const { error: uploadError } = await supabase.storage
         .from("galeria")
@@ -285,24 +310,39 @@ function Activos() {
           throw apiError;
         }
       } else {
-        const { data: dbInserted, error: insertError } = await supabase
+        const insertPayload: Record<string, unknown> = {
+          sucursal_id: sucursalActiva.id,
+          url_imagen: publicUrl,
+          tags: autoTags,
+          contador_uso: 0,
+        };
+        if (tenantEmpresaId) {
+          insertPayload["empresa_id"] = tenantEmpresaId;
+        }
+        let insertRes = await supabase
           .from("activos")
-          .insert([
-            {
-              sucursal_id: sucursalActiva.id,
-              url_imagen: publicUrl,
-              tags: autoTags,
-              contador_uso: 0,
-            },
-          ])
+          .insert([insertPayload])
           .select()
           .single();
 
-        if (insertError) {
-          await supabase.storage.from("galeria").remove([fileName]);
-          throw insertError;
+        if (
+          insertRes.error &&
+          insertPayload["empresa_id"] &&
+          isMissingMultitenantSchemaError(insertRes.error)
+        ) {
+          delete insertPayload["empresa_id"];
+          insertRes = await supabase
+            .from("activos")
+            .insert([insertPayload])
+            .select()
+            .single();
         }
-        inserted = dbInserted;
+
+        if (insertRes.error) {
+          await supabase.storage.from("galeria").remove([fileName]);
+          throw insertRes.error;
+        }
+        inserted = insertRes.data;
       }
 
       if (inserted) {
@@ -685,7 +725,7 @@ function Activos() {
         </div>
       }
     >
-      {isLowStock(assetsList) && (
+      {isLowStock(assetsList, tenantCfg.umbral_stock_bajo) && (
         <Alert variant="warning" className="mb-5 rounded-xl">
           <TriangleAlert className="h-5 w-5" />
           <AlertTitle className="text-warning">

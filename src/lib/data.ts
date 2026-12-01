@@ -2,11 +2,94 @@ import a1 from "@/assets/a1.jpg";
 import a2 from "@/assets/a2.jpg";
 import a3 from "@/assets/a3.jpg";
 import a4 from "@/assets/a4.jpg";
-import type { Sucursal } from "@/types";
+import {
+  DEFAULT_TENANT_COLOR,
+  TENANT_THEME_PRESETS,
+  normalizeTenantConfig,
+} from "@/lib/tenant";
+import type { Empresa, Perfil, Sucursal } from "@/types";
+
+export const sampleEmpresas: Empresa[] = [
+  {
+    id: "emp-cafe-don-juan",
+    nombre: "Café Don Juan",
+    nit: "900.412.881-3",
+    slug: "cafe-don-juan",
+    logo_url: null,
+    color_principal: DEFAULT_TENANT_COLOR,
+    plan: "negocio",
+    estado: "activa",
+    configuracion: normalizeTenantConfig(
+      {
+        umbral_stock_bajo: 5,
+        modo_autonomo_defecto: false,
+        tono_defecto: "Cercano",
+        intervalo_horas_post: 6,
+        max_sucursales: 3,
+        modulo_meta_activo: true,
+        cuota_mensual_ia: 250,
+      },
+      "negocio",
+    ),
+  },
+  {
+    id: "emp-asadero-el-roble",
+    nombre: "Asadero El Roble",
+    nit: "901.778.104-9",
+    slug: "asadero-el-roble",
+    logo_url: null,
+    color_principal: TENANT_THEME_PRESETS[3]?.hex ?? DEFAULT_TENANT_COLOR,
+    plan: "emprendedor",
+    estado: "en_prueba",
+    configuracion: normalizeTenantConfig(
+      {
+        umbral_stock_bajo: 4,
+        modo_autonomo_defecto: false,
+        tono_defecto: "Divertido",
+        intervalo_horas_post: 8,
+        max_sucursales: 1,
+        modulo_meta_activo: false,
+        cuota_mensual_ia: 100,
+      },
+      "emprendedor",
+    ),
+  },
+];
+
+export const samplePerfilesDemo: Perfil[] = [
+  {
+    id: "perfil-1",
+    user_id: "demo-admin-cafe",
+    empresa_id: "emp-cafe-don-juan",
+    nombre: "Juan Carlos Pérez",
+    email: "admin@cafedonjuan.co",
+    rol: "admin",
+    activo: true,
+  },
+  {
+    id: "perfil-2",
+    user_id: "demo-empleado-cafe",
+    empresa_id: "emp-cafe-don-juan",
+    nombre: "Laura Barista (Redes)",
+    email: "laura@cafedonjuan.co",
+    rol: "usuario",
+    activo: true,
+  },
+  {
+    id: "perfil-3",
+    user_id: "demo-admin-roble",
+    empresa_id: "emp-asadero-el-roble",
+    nombre: "Mateo Rojas",
+    email: "gerencia@asaderoelroble.co",
+    rol: "admin",
+    activo: true,
+  },
+];
 
 export const sampleBranches: Sucursal[] = [
   {
     id: "centro",
+    empresa_id: "emp-cafe-don-juan",
     perfil_id: "perfil-1",
     nombre: "Sede Centro",
     tono: "Cercano",
@@ -14,10 +97,23 @@ export const sampleBranches: Sucursal[] = [
   },
   {
     id: "norte",
+    empresa_id: "emp-cafe-don-juan",
     perfil_id: "perfil-1",
     nombre: "Sede Norte",
     tono: "Profesional",
     reglas_negativas: 'Nunca mencionar a la competencia. Evitar jerga informal.',
+  },
+];
+
+export const sampleAllBranchesDemo: Sucursal[] = [
+  ...sampleBranches,
+  {
+    id: "roble-principal",
+    empresa_id: "emp-asadero-el-roble",
+    perfil_id: "perfil-3",
+    nombre: "Asadero El Roble · Principal",
+    tono: "Divertido",
+    reglas_negativas: 'No usar precios viejos ni decir "comida rápida". Siempre resaltar carbón natural.',
   },
 ];
 
@@ -40,16 +136,33 @@ export const posts: Post[] = [
   { id: 5, img: a1, network: "Instagram", when: "Dom 13 oct · 7:00 PM", pillar: "Educativo", copy: "3 tips para preparar el café perfecto en casa: agua a 92°C, molienda media y mucho amor ❤️ #TipsDeCafé #BaristaEnCasa", status: "pendiente" },
 ];
 
-export interface Asset { id: number | string; img: string; name: string; tags: string[]; uses: number }
+export interface Asset { id: number | string; img: string; name: string; tags: string[]; uses: number; empresa_id?: string | undefined; sucursal_id?: string | undefined }
 export const assets: Asset[] = [
-  { id: 1, img: a1, name: "Taza latte art", tags: ["#producto", "#ambiente"], uses: 12 },
-  { id: 2, img: a2, name: "Empaque tostado medio", tags: ["#producto", "#oferta"], uses: 8 },
-  { id: 3, img: a3, name: "Tienda Chapinero", tags: ["#ambiente", "#comunidad"], uses: 5 },
-  { id: 4, img: a4, name: "Cosecha Huila", tags: ["#origen", "#educativo"], uses: 3 },
-  { id: 5, img: a2, name: "Bolsa grano entero", tags: ["#producto"], uses: 0 },
-  { id: 6, img: a1, name: "Desayuno de domingo", tags: ["#ambiente", "#oferta"], uses: 7 },
-  { id: 7, img: a4, name: "Cerezas maduras", tags: ["#origen"], uses: 2 },
-  { id: 8, img: a3, name: "Clientes felices", tags: ["#comunidad", "#ambiente"], uses: 4 },
+  { id: 1, img: a1, name: "Taza latte art", tags: ["#producto", "#ambiente"], uses: 12, empresa_id: "emp-cafe-don-juan", sucursal_id: "centro" },
+  { id: 2, img: a2, name: "Empaque tostado medio", tags: ["#producto", "#oferta"], uses: 8, empresa_id: "emp-cafe-don-juan", sucursal_id: "centro" },
+  { id: 3, img: a3, name: "Tienda Chapinero", tags: ["#ambiente", "#comunidad"], uses: 5, empresa_id: "emp-cafe-don-juan", sucursal_id: "norte" },
+  { id: 4, img: a4, name: "Cosecha Huila", tags: ["#origen", "#educativo"], uses: 3, empresa_id: "emp-cafe-don-juan", sucursal_id: "centro" },
+  { id: 5, img: a2, name: "Bolsa grano entero", tags: ["#producto"], uses: 0, empresa_id: "emp-cafe-don-juan", sucursal_id: "norte" },
+  { id: 6, img: a1, name: "Desayuno de domingo", tags: ["#ambiente", "#oferta"], uses: 7, empresa_id: "emp-cafe-don-juan", sucursal_id: "centro" },
+  { id: 7, img: a4, name: "Cerezas maduras", tags: ["#origen"], uses: 2, empresa_id: "emp-cafe-don-juan", sucursal_id: "norte" },
+  { id: 8, img: a3, name: "Clientes felices", tags: ["#comunidad", "#ambiente"], uses: 4, empresa_id: "emp-cafe-don-juan", sucursal_id: "centro" },
+];
+
+export const sampleRobleAssets: Asset[] = [
+  { id: "roble-1", img: a3, name: "Parrilla familiar domingo", tags: ["#parrilla", "#almuerzo"], uses: 2, empresa_id: "emp-asadero-el-roble", sucursal_id: "roble-principal" },
+  { id: "roble-2", img: a1, name: "Bebida fría de la casa", tags: ["#bebidas", "#promocion"], uses: 0, empresa_id: "emp-asadero-el-roble", sucursal_id: "roble-principal" },
+];
+
+export const sampleRoblePosts: Post[] = [
+  {
+    id: 901,
+    img: a3,
+    network: "Instagram",
+    when: "Hoy · 12:00 PM",
+    pillar: "Venta",
+    copy: "En Asadero El Roble ya encendimos el carbón natural 🔥 Reserva tu mesa familiar para hoy al mediodía. #AsaderoElRoble #Almuerzo",
+    status: "programado",
+  },
 ];
 
 /** La IA se queda sin material fresco cuando quedan menos de este número de imágenes sin usar. */
@@ -76,7 +189,10 @@ export const META_ASPECT_RATIO_TOLERANCE = 0.05;
 
 export const countUnused = (list: Asset[]) => list.filter((a) => a.uses === 0).length;
 
-export const isLowStock = (list: Asset[]) => countUnused(list) < LOW_STOCK_THRESHOLD;
+export const isLowStock = (
+  list: Asset[],
+  threshold: number = LOW_STOCK_THRESHOLD,
+) => countUnused(list) < threshold;
 
 /** Riesgo 1 (Inventario Cero): No hay ningún activo disponible para publicar. */
 export const isZeroInventory = (list: Asset[] | number) =>

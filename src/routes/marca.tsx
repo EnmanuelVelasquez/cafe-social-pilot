@@ -1,17 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
-import { Save, Ban } from "lucide-react";
+import { Save, Ban, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { setPillarValue, type Pillar } from "@/lib/brand";
-import { useBranchStore } from "@/lib/store";
+import { useBranchStore, useTenantStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import {
+  canCreateBranchForTenant,
+  isMissingMultitenantSchemaError,
+  normalizeTenantConfig,
+} from "@/lib/tenant";
 import type { Sucursal } from "@/types";
 
 export const Route = createFileRoute("/marca")({
@@ -32,16 +38,38 @@ const tones = ["Cercano", "Profesional", "Divertido", "Inspirador"];
 
 function Marca() {
   const { sucursales, sucursalActiva, setSucursales, setSucursalActiva } = useBranchStore();
+  const { empresaActiva, permisos } = useTenantStore();
+  const tenantCfg = normalizeTenantConfig(
+    empresaActiva?.configuracion,
+    empresaActiva?.plan ?? "emprendedor",
+  );
 
   const [name, setName] = useState("Café Don Juan");
-  const [tone, setTone] = useState("Cercano");
+  const [tone, setTone] = useState(tenantCfg.tono_defecto);
   const [pillars, setPillars] = useState<Pillar[]>([
-    { name: "Educativo", value: 40 },
-    { name: "Venta", value: 30 },
-    { name: "Estilo de vida", value: 30 },
+    { name: "Educativo", value: tenantCfg.pilares_defecto.Educativo },
+    { name: "Venta", value: tenantCfg.pilares_defecto.Venta },
+    { name: "Estilo de vida", value: tenantCfg.pilares_defecto["Estilo de vida"] },
   ]);
   const [rules, setRules] = useState("Nunca mencionar a la competencia. No usar las palabras \"barato\" ni \"instantáneo\". No hacer promesas de salud.");
   const total = pillars.reduce((a, p) => a + p.value, 0);
+
+  useEffect(() => {
+    if (!sucursalActiva) {
+      setTone(tenantCfg.tono_defecto);
+      setPillars([
+        { name: "Educativo", value: tenantCfg.pilares_defecto.Educativo },
+        { name: "Venta", value: tenantCfg.pilares_defecto.Venta },
+        { name: "Estilo de vida", value: tenantCfg.pilares_defecto["Estilo de vida"] },
+      ]);
+    }
+  }, [
+    sucursalActiva,
+    tenantCfg.tono_defecto,
+    tenantCfg.pilares_defecto.Educativo,
+    tenantCfg.pilares_defecto.Venta,
+    tenantCfg.pilares_defecto["Estilo de vida"],
+  ]);
 
   useEffect(() => {
     const fetchSucursales = async () => {
@@ -113,15 +141,37 @@ function Marca() {
         setSucursalActiva(updated);
         setSucursales(sucursales.map((s) => (s.id === updated.id ? updated : s)));
       } else {
-        const { data, error } = await supabase
+        const capCheck = canCreateBranchForTenant(
+          sucursales.length,
+          empresaActiva?.configuracion,
+          empresaActiva?.plan ?? "emprendedor",
+        );
+        if (!capCheck.allowed) {
+          toast.warning(capCheck.reason ?? "Alcanzaste el límite de sucursales de tu plan.");
+          return;
+        }
+        const payload: Record<string, unknown> = {
+          nombre: cleanName,
+          tono: tone || tenantCfg.tono_defecto,
+          reglas_negativas: cleanRules,
+        };
+        if (empresaActiva?.id) {
+          payload["empresa_id"] = empresaActiva.id;
+        }
+        let insertRes = await supabase
           .from("sucursales")
-          .insert([{ nombre: cleanName, tono: tone || "Cercano", reglas_negativas: cleanRules }])
+          .insert([payload])
           .select()
           .single();
 
-        if (error) throw error;
-        if (data) {
-          const created = data as Sucursal;
+        if (insertRes.error && payload["empresa_id"] && isMissingMultitenantSchemaError(insertRes.error)) {
+          delete payload["empresa_id"];
+          insertRes = await supabase.from("sucursales").insert([payload]).select().single();
+        }
+
+        if (insertRes.error) throw insertRes.error;
+        if (insertRes.data) {
+          const created = insertRes.data as Sucursal;
           setSucursales([...sucursales, created]);
           setSucursalActiva(created);
         }
@@ -133,6 +183,24 @@ function Marca() {
       toast.error(error?.message ? `Error al guardar: ${error.message}` : "Error al guardar los parámetros en la base de datos");
     }
   };
+
+  if (!permisos.canManageBrand) {
+    return (
+      <AppShell title="Configuración de Marca" subtitle="Brand Engine · Enseña a la IA cómo habla tu marca">
+        <Card className="border-destructive/30 shadow-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 font-display text-lg">
+              <ShieldAlert className="h-5 w-5 text-destructive" /> Permiso restringido al administrador
+            </CardTitle>
+            <CardDescription>
+              Tu rol actual (<code>{permisos.rol}</code>) puede operar contenido y activos, pero solo
+              el administrador del negocio modifica reglas de marca e identidad.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell title="Configuración de Marca" subtitle="Brand Engine · Enseña a la IA cómo habla tu marca">

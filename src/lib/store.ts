@@ -1,5 +1,20 @@
 import { create } from "zustand";
-import type { Sucursal } from "@/types";
+import {
+  assets as defaultCafeAssets,
+  sampleAllBranchesDemo,
+  sampleBranches,
+  sampleEmpresas,
+  samplePerfilesDemo,
+  sampleRobleAssets,
+} from "@/lib/data";
+import {
+  DEMO_SUPERADMIN_PERFIL,
+  buildNewEmpresaRecord,
+  normalizeTenantConfig,
+  resolveTenantPermissions,
+  type TenantPermissions,
+} from "@/lib/tenant";
+import type { Empresa, Perfil, Sucursal, TenantPlan, TenantRole, TenantStatus } from "@/types";
 
 /**
  * Calcula la nueva lista de sucursales y la siguiente sucursal activa tras eliminar una sede.
@@ -49,4 +64,265 @@ export const useBranchStore = create<BranchState>()((set) => ({
       ),
     ),
   resetBranches: () => set({ sucursales: [], sucursalActiva: null }),
+}));
+
+export interface DemoUsageMetrics {
+  aiCallsThisMonth: number;
+  assetsCount: number;
+  postsCount: number;
+}
+
+export interface TenantState {
+  empresaActiva: Empresa | null;
+  perfilActual: Perfil | null;
+  empresasDisponibles: Empresa[];
+  equipoEmpresa: Perfil[];
+  demoBranchesPool: Sucursal[];
+  demoMetricsByEmpresa: Record<string, DemoUsageMetrics>;
+  permisos: TenantPermissions;
+  setTenantSession: (payload: {
+    empresa: Empresa | null;
+    perfil: Perfil | null;
+    empresas?: Empresa[] | undefined;
+    equipo?: Perfil[] | undefined;
+  }) => void;
+  setEmpresasDisponibles: (empresas: Empresa[]) => void;
+  setEquipoEmpresa: (equipo: Perfil[]) => void;
+  updateEmpresaLocal: (empresaId: string, patch: Partial<Empresa>) => void;
+  initDemoTenantMode: () => void;
+  switchDemoContext: (options: { empresaId: string | null; rol: TenantRole }) => void;
+  addEmpresaDemo: (input: {
+    nombre: string;
+    nit?: string | undefined;
+    slug?: string | undefined;
+    plan?: TenantPlan | undefined;
+    color_principal?: string | undefined;
+    adminEmail?: string | undefined;
+    adminNombre?: string | undefined;
+  }) => Empresa;
+  setEmpresaEstadoDemo: (empresaId: string, estado: TenantStatus) => void;
+  resetTenantState: () => void;
+}
+
+const DEFAULT_PERMISSIONS = resolveTenantPermissions("admin", "activa", true);
+
+const DEFAULT_DEMO_METRICS: Record<string, DemoUsageMetrics> = {
+  "emp-cafe-don-juan": {
+    aiCallsThisMonth: 42,
+    assetsCount: defaultCafeAssets.length,
+    postsCount: 5,
+  },
+  "emp-asadero-el-roble": {
+    aiCallsThisMonth: 11,
+    assetsCount: sampleRobleAssets.length,
+    postsCount: 1,
+  },
+};
+
+export const useTenantStore = create<TenantState>()((set, get) => ({
+  empresaActiva: null,
+  perfilActual: null,
+  empresasDisponibles: [],
+  equipoEmpresa: [],
+  demoBranchesPool: [],
+  demoMetricsByEmpresa: DEFAULT_DEMO_METRICS,
+  permisos: DEFAULT_PERMISSIONS,
+
+  setTenantSession: ({ empresa, perfil, empresas, equipo }) =>
+    set((state) => ({
+      empresaActiva: empresa,
+      perfilActual: perfil,
+      empresasDisponibles: empresas ?? state.empresasDisponibles,
+      equipoEmpresa: equipo ?? state.equipoEmpresa,
+      permisos: resolveTenantPermissions(
+        perfil?.rol,
+        empresa?.estado,
+        perfil?.activo,
+      ),
+    })),
+
+  setEmpresasDisponibles: (empresasDisponibles) => set({ empresasDisponibles }),
+
+  setEquipoEmpresa: (equipoEmpresa) => set({ equipoEmpresa }),
+
+  updateEmpresaLocal: (empresaId, patch) =>
+    set((state) => {
+      const applyPatch = (emp: Empresa): Empresa =>
+        emp.id === empresaId
+          ? {
+              ...emp,
+              ...patch,
+              configuracion: patch.configuracion
+                ? normalizeTenantConfig(
+                    patch.configuracion,
+                    patch.plan ?? emp.plan,
+                  )
+                : emp.configuracion,
+            }
+          : emp;
+
+      const nextEmpresa =
+        state.empresaActiva?.id === empresaId
+          ? applyPatch(state.empresaActiva)
+          : state.empresaActiva;
+      const nextList = state.empresasDisponibles.map(applyPatch);
+
+      return {
+        empresaActiva: nextEmpresa,
+        empresasDisponibles: nextList,
+        permisos: resolveTenantPermissions(
+          state.perfilActual?.rol,
+          nextEmpresa?.estado,
+          state.perfilActual?.activo,
+        ),
+      };
+    }),
+
+  initDemoTenantMode: () => {
+    const state = get();
+    if (state.empresaActiva || state.perfilActual) return;
+    const defaultEmp = sampleEmpresas[0]!;
+    const defaultPerfil = samplePerfilesDemo[0]!;
+    const defaultTeam = samplePerfilesDemo.filter(
+      (p) => p.empresa_id === defaultEmp.id,
+    );
+    set({
+      empresaActiva: defaultEmp,
+      perfilActual: defaultPerfil,
+      empresasDisponibles: sampleEmpresas,
+      equipoEmpresa: defaultTeam,
+      demoBranchesPool: sampleAllBranchesDemo,
+      demoMetricsByEmpresa: DEFAULT_DEMO_METRICS,
+      permisos: resolveTenantPermissions(
+        defaultPerfil.rol,
+        defaultEmp.estado,
+        defaultPerfil.activo,
+      ),
+    });
+    useBranchStore.getState().setSucursales(sampleBranches);
+    useBranchStore.getState().setSucursalActiva(sampleBranches[0] ?? null);
+  },
+
+  switchDemoContext: ({ empresaId, rol }) => {
+    const state = get();
+    const empresas =
+      state.empresasDisponibles.length > 0
+        ? state.empresasDisponibles
+        : sampleEmpresas;
+    const branchesPool =
+      state.demoBranchesPool.length > 0
+        ? state.demoBranchesPool
+        : sampleAllBranchesDemo;
+
+    if (rol === "superadmin" && !empresaId) {
+      set({
+        empresaActiva: null,
+        perfilActual: DEMO_SUPERADMIN_PERFIL,
+        empresasDisponibles: empresas,
+        equipoEmpresa: [],
+        demoBranchesPool: branchesPool,
+        permisos: resolveTenantPermissions("superadmin", null, true),
+      });
+      useBranchStore.getState().resetBranches();
+      return;
+    }
+
+    const targetEmpresa =
+      empresas.find((e) => e.id === empresaId) ?? empresas[0] ?? null;
+
+    const matchingPerfil =
+      rol === "superadmin"
+        ? DEMO_SUPERADMIN_PERFIL
+        : samplePerfilesDemo.find(
+            (p) => p.empresa_id === targetEmpresa?.id && p.rol === rol,
+          ) ?? {
+            id: `perfil-demo-${targetEmpresa?.id ?? "base"}-${rol}`,
+            empresa_id: targetEmpresa?.id ?? null,
+            nombre:
+              rol === "admin"
+                ? `Admin · ${targetEmpresa?.nombre ?? "Empresa"}`
+                : `Operador · ${targetEmpresa?.nombre ?? "Empresa"}`,
+            email:
+              rol === "admin"
+                ? `admin@${targetEmpresa?.slug ?? "empresa"}.co`
+                : `equipo@${targetEmpresa?.slug ?? "empresa"}.co`,
+            rol,
+            activo: true,
+          };
+
+    const tenantBranches = targetEmpresa
+      ? branchesPool.filter((b) => b.empresa_id === targetEmpresa.id)
+      : [];
+
+    set({
+      empresaActiva: targetEmpresa,
+      perfilActual: matchingPerfil,
+      empresasDisponibles: empresas,
+      equipoEmpresa: samplePerfilesDemo.filter(
+        (p) => p.empresa_id === targetEmpresa?.id,
+      ),
+      demoBranchesPool: branchesPool,
+      permisos: resolveTenantPermissions(
+        matchingPerfil.rol,
+        targetEmpresa?.estado,
+        matchingPerfil.activo,
+      ),
+    });
+    useBranchStore.getState().setSucursales(tenantBranches);
+    useBranchStore.getState().setSucursalActiva(tenantBranches[0] ?? null);
+  },
+
+  addEmpresaDemo: (input) => {
+    const newEmpresa = buildNewEmpresaRecord({
+      nombre: input.nombre,
+      nit: input.nit,
+      slug: input.slug,
+      plan: input.plan,
+      estado: "en_prueba",
+      color_principal: input.color_principal,
+    });
+    const newBranch: Sucursal = {
+      id: `suc-${newEmpresa.slug}-1`,
+      empresa_id: newEmpresa.id,
+      perfil_id: `perfil-admin-${newEmpresa.id}`,
+      nombre: `${newEmpresa.nombre} · Sede Principal`,
+      tono: "Cercano",
+      reglas_negativas: "Nunca mencionar a la competencia.",
+    };
+    set((state) => {
+      const empresas =
+        state.empresasDisponibles.length > 0
+          ? state.empresasDisponibles
+          : sampleEmpresas;
+      const pool =
+        state.demoBranchesPool.length > 0
+          ? state.demoBranchesPool
+          : sampleAllBranchesDemo;
+      return {
+        empresasDisponibles: [newEmpresa, ...empresas],
+        demoBranchesPool: [...pool, newBranch],
+        demoMetricsByEmpresa: {
+          ...state.demoMetricsByEmpresa,
+          [newEmpresa.id]: {
+            aiCallsThisMonth: 0,
+            assetsCount: 0,
+            postsCount: 0,
+          },
+        },
+      };
+    });
+    return newEmpresa;
+  },
+
+  setEmpresaEstadoDemo: (empresaId, estado) => {
+    get().updateEmpresaLocal(empresaId, { estado });
+  },
+
+  resetTenantState: () =>
+    set({
+      empresaActiva: null,
+      perfilActual: null,
+      equipoEmpresa: [],
+      permisos: DEFAULT_PERMISSIONS,
+    }),
 }));

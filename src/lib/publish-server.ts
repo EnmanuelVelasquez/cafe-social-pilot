@@ -889,16 +889,27 @@ export async function syncMetaIntegrationOnServer(
         })
         .eq("id", existing.id);
     } else {
-      await supabase.from("integraciones_sociales").insert([
-        {
-          sucursal_id: data.sucursalId,
-          plataforma: "Instagram_Graph_API",
-          token_cifrado: null,
-          page_id: resolvedPageId ?? null,
-          ig_user_id: resolvedIgUserId ?? null,
-          token_expira_en: null,
-        },
-      ]);
+      const sucMeta = await supabase
+        .from("sucursales")
+        .select("empresa_id")
+        .eq("id", data.sucursalId)
+        .maybeSingle();
+      const resolvedEmpresaId =
+        sucMeta.data && typeof sucMeta.data === "object" && "empresa_id" in sucMeta.data
+          ? (sucMeta.data as { empresa_id?: string | null }).empresa_id
+          : undefined;
+      const insertPayload: Record<string, unknown> = {
+        sucursal_id: data.sucursalId,
+        plataforma: "Instagram_Graph_API",
+        token_cifrado: null,
+        page_id: resolvedPageId ?? null,
+        ig_user_id: resolvedIgUserId ?? null,
+        token_expira_en: null,
+      };
+      if (resolvedEmpresaId) {
+        insertPayload["empresa_id"] = resolvedEmpresaId;
+      }
+      await supabase.from("integraciones_sociales").insert([insertPayload]);
     }
 
     return {

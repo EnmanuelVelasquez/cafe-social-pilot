@@ -60,6 +60,8 @@ import {
   isZeroInventory,
   parseTags,
   posts as samplePosts,
+  sampleRobleAssets,
+  sampleRoblePosts,
   toDatetimeLocalInputValue,
   validatePostEditPayload,
   type Asset,
@@ -79,8 +81,12 @@ import {
   publishPostServerFn,
 } from "@/lib/publish-server";
 import { normalizeSocialNetworkLabel } from "@/lib/security";
-import { useBranchStore } from "@/lib/store";
+import { useBranchStore, useTenantStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import {
+  isMissingMultitenantSchemaError,
+  normalizeTenantConfig,
+} from "@/lib/tenant";
 import type { PublishStatus } from "@/types";
 
 export const Route = createFileRoute("/")({
@@ -152,6 +158,11 @@ function getStatusBadgeProps(status: PublishStatus): {
 
 function Dashboard() {
   const { sucursalActiva } = useBranchStore();
+  const { empresaActiva } = useTenantStore();
+  const tenantCfg = normalizeTenantConfig(
+    empresaActiva?.configuracion,
+    empresaActiva?.plan ?? "emprendedor",
+  );
   const { session } = useAuthSession();
   const [posts, setPosts] = useState<PostData[]>([]);
   const [branchAssets, setBranchAssets] = useState<Asset[]>([]);
@@ -162,9 +173,13 @@ function Dashboard() {
   const [publishingPostId, setPublishingPostId] = useState<string | null>(null);
   const [markingPublishedId, setMarkingPublishedId] = useState<string | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
-  const [auto, setAuto] = useState(false);
+  const [auto, setAuto] = useState(tenantCfg.modo_autonomo_defecto);
   const [postTab, setPostTab] = useState<PostFilterTab>("all");
   const [editing, setEditing] = useState<EditingPostState | null>(null);
+
+  useEffect(() => {
+    setAuto(tenantCfg.modo_autonomo_defecto);
+  }, [tenantCfg.modo_autonomo_defecto, empresaActiva?.id]);
 
   useEffect(() => {
     if (!sucursalActiva) {
@@ -175,10 +190,27 @@ function Dashboard() {
 
     const fetchDashboardData = async () => {
       if (!supabase) {
+        const targetEmpresaId =
+          sucursalActiva.empresa_id ?? empresaActiva?.id ?? "emp-cafe-don-juan";
+        const isRoble = targetEmpresaId === "emp-asadero-el-roble";
+        const isCafe = targetEmpresaId === "emp-cafe-don-juan";
+        const scopedPosts = isRoble
+          ? sampleRoblePosts
+          : isCafe
+            ? samplePosts
+            : [];
+        const scopedAssets = isRoble
+          ? sampleRobleAssets
+          : isCafe
+            ? sampleAssets
+            : [];
+
         setPosts(
-          samplePosts.map((p, idx) => {
-            const fallbackDate = new Date(Date.now() + (idx + 1) * 3600 * 1000 * 6).toISOString();
-            const matchedSampleAsset = sampleAssets.find((a) => a.img === p.img);
+          scopedPosts.map((p, idx) => {
+            const fallbackDate = new Date(
+              Date.now() + (idx + 1) * 3600 * 1000 * tenantCfg.intervalo_horas_post,
+            ).toISOString();
+            const matchedSampleAsset = scopedAssets.find((a) => a.img === p.img);
             return {
               ...p,
               id: String(p.id),
@@ -188,7 +220,7 @@ function Dashboard() {
             };
           }),
         );
-        setBranchAssets(sampleAssets);
+        setBranchAssets(scopedAssets);
         setHasActiveIntegration(false);
         setIsTokenExpired(false);
         return;
@@ -359,7 +391,9 @@ function Dashboard() {
 
       const initialStatus = resolveInitialPostStatus(auto);
       const nextNetwork = posts.length % 2 === 0 ? "Instagram" : "Facebook";
-      const scheduledDate = new Date(Date.now() + (posts.length + 1) * 3600 * 1000 * 6);
+      const scheduledDate = new Date(
+        Date.now() + (posts.length + 1) * 3600 * 1000 * tenantCfg.intervalo_horas_post,
+      );
       const scheduledIso = scheduledDate.toISOString();
       const providerBadge =
         provider === "gemini"
@@ -383,21 +417,39 @@ function Dashboard() {
         return;
       }
 
-      const { data: inserted, error: insertError } = await supabase
+      const tenantEmpresaId = sucursalActiva.empresa_id ?? empresaActiva?.id;
+      const insertPayload: Record<string, unknown> = {
+        sucursal_id: sucursalActiva.id,
+        texto_copy: aiResponse.copy_text,
+        fecha_publicacion: scheduledIso,
+        red_social: nextNetwork,
+        estado: initialStatus,
+        activo_id: String(matchedAsset.id),
+      };
+      if (tenantEmpresaId) {
+        insertPayload["empresa_id"] = tenantEmpresaId;
+      }
+
+      let insertRes = await supabase
         .from("publicaciones")
-        .insert([
-          {
-            sucursal_id: sucursalActiva.id,
-            texto_copy: aiResponse.copy_text,
-            fecha_publicacion: scheduledIso,
-            red_social: nextNetwork,
-            estado: initialStatus,
-            activo_id: String(matchedAsset.id),
-          },
-        ])
+        .insert([insertPayload])
         .select()
         .single();
 
+      if (
+        insertRes.error &&
+        insertPayload["empresa_id"] &&
+        isMissingMultitenantSchemaError(insertRes.error)
+      ) {
+        delete insertPayload["empresa_id"];
+        insertRes = await supabase
+          .from("publicaciones")
+          .insert([insertPayload])
+          .select()
+          .single();
+      }
+
+      const { data: inserted, error: insertError } = insertRes;
       if (insertError) throw insertError;
 
       if (inserted) {
