@@ -166,7 +166,7 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-success" />
-                Sin contratos ni letra menuda
+                7 días gratis · sin contratos ni costos ocultos
               </span>
             </div>
           </div>
@@ -459,7 +459,7 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
               Empieza sin contratos ni letra menuda
             </h2>
             <p className="mt-2 text-sm text-muted-foreground sm:text-base">
-              Paga menos de lo que cuesta un día de agencia al mes y cancela cuando quieras.
+              Prueba 7 días gratis sin cobro de implementación, paga lo de un café al día ($3.300 COP) y cancela cuando quieras.
             </p>
           </div>
 

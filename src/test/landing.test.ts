@@ -42,6 +42,10 @@ describe("Landing page · reglas y configuración de conversión (src/lib/landin
     ]);
 
     expect(LANDING_PLANS).toHaveLength(2);
+    expect(LANDING_PLANS.map((p) => [p.id, p.priceMonthlyCop])).toEqual([
+      ["emprendedor", 99_000],
+      ["negocio", 159_000],
+    ]);
     for (const plan of LANDING_PLANS) {
       expect(plan.priceMonthlyCop).toBeGreaterThan(0);
       expect(plan.priceLabel).toContain("COP");
