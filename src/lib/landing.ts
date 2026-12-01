@@ -25,7 +25,7 @@ export interface LandingPlan {
 
 export const DEFAULT_WHATSAPP_PHONE = "573000000000";
 export const DEFAULT_WHATSAPP_MESSAGE =
-  "Hola, quiero ver cómo AutoSocial AI puede organizar las publicaciones semanales de mi negocio.";
+  "Hola, quiero enviarte 3 fotos de mi negocio para recibir mi muestra gratuita de 3 publicaciones con AutoSocial AI.";
 
 export const LANDING_PAIN_POINTS: readonly LandingPainPoint[] = [
   {
@@ -82,34 +82,90 @@ export const LANDING_PLANS: readonly LandingPlan[] = [
   {
     id: "emprendedor",
     name: "Plan Emprendedor",
-    priceMonthlyCop: 99_000,
-    priceLabel: "$99.000 COP",
+    priceMonthlyCop: 149_000,
+    priceLabel: "$149.000 COP",
     periodLabel: "/ mes",
-    badge: "7 días gratis",
-    summary: "Para un negocio o punto de venta que quiere constancia semanal sin complicarse.",
+    badge: "Muestra con 3 fotos",
+    summary: "Para un negocio o punto de venta que quiere constancia semanal a tarifa fija.",
     highlighted: true,
     features: [
       "1 sucursal con voz, tono y palabras prohibidas propias",
-      "7 días de prueba gratis · $0 de implementación inicial",
-      "Textos y calendario semanal listos (hasta 100 consultas IA/mes)",
-      "Banco organizado de fotos + publicación manual asistida",
-      "Sin contratos de permanencia ni costos ocultos",
+      "Muestra previa gratis de 3 publicaciones con 3 fotos reales",
+      "Textos y calendario semanal listos (hasta 200 consultas IA/mes)",
+      "Tarifa fija mensual · $0 de implementación inicial",
+      "Sin contratos de permanencia (extra opcional +100 IA por $15.000)",
     ],
   },
   {
     id: "negocio",
     name: "Plan Negocio",
-    priceMonthlyCop: 159_000,
-    priceLabel: "$159.000 COP",
+    priceMonthlyCop: 239_000,
+    priceLabel: "$239.000 COP",
     periodLabel: "/ mes",
     summary: "Para negocios con varias sedes o líneas que necesitan orden y acompañamiento.",
     features: [
       "Hasta 3 sucursales independientes en la misma cuenta",
       "Paleta, estilo visual y pilares propios por cada sede",
-      "Control de rotación de fotos (hasta 250 consultas IA/mes)",
+      "Control de rotación de fotos (hasta 450 consultas IA/mes)",
       "Acompañamiento directo por WhatsApp para puesta en marcha",
       "Conexión directa Meta opcional · $0 de implementación",
     ],
+  },
+];
+
+export interface LandingFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export const LANDING_FAQS: readonly LandingFaqItem[] = [
+  {
+    id: "muestra-fotos",
+    question: "¿Cómo funciona la muestra gratis antes de pagar?",
+    answer:
+      "Nos envías 3 fotos reales de tu negocio por WhatsApp y el mismo día recibes 3 publicaciones listas (texto + formato visual) con la voz de tu marca para probar el resultado antes de suscribirte.",
+  },
+  {
+    id: "tarifa-fija",
+    question: "¿El precio sube después del primer mes?",
+    answer:
+      "No. El Plan Emprendedor tiene una tarifa fija de $149.000 COP/mes para 1 sucursal ($4.967 COP al día) y $0 de implementación. El Plan Negocio ($239.000 COP/mes) aplica únicamente para empresas con 2 o 3 sedes.",
+  },
+  {
+    id: "cupo-ia",
+    question: "¿Qué pasa si un mes necesito más consultas de IA?",
+    answer:
+      "El Plan Emprendedor incluye 200 consultas mensuales de IA y el Plan Negocio incluye 450. Si en una temporada alta necesitas más, puedes activar un paquete opcional de +100 consultas por $15.000 COP.",
+  },
+  {
+    id: "datos-permanencia",
+    question: "¿Hay contratos de permanencia o pierdo mis fotos?",
+    answer:
+      "No hay cláusulas de permanencia: cancelas cuando quieras. Tus fotos, textos e historial pertenecen exclusivamente a tu empresa bajo Ley 1581 de 2012 y puedes exportarlos cuando lo necesites.",
+  },
+];
+
+export interface PrivacyPolicyClause {
+  title: string;
+  description: string;
+}
+
+export const LANDING_PRIVACY_POLICY: readonly PrivacyPolicyClause[] = [
+  {
+    title: "Finalidad",
+    description:
+      "Tu número de WhatsApp, correo electrónico, fotos y parámetros de marca se utilizan exclusivamente para preparar tu muestra, autenticar tu empresa y gestionar tus publicaciones.",
+  },
+  {
+    title: "Seguridad y aislamiento multiempresa",
+    description:
+      "Operamos bajo cifrado HTTPS, autenticación segura y políticas Row Level Security (RLS) en base de datos para que cada empresa acceda únicamente a su propia información. No vendemos ni cedemos datos a terceros.",
+  },
+  {
+    title: "Derechos del titular (Ley 1581 de 2012)",
+    description:
+      "Como titular puedes consultar, actualizar, rectificar, exportar o solicitar la eliminación de tu información y banco visual en cualquier momento.",
   },
 ];
 

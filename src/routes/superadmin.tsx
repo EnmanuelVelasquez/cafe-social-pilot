@@ -129,9 +129,11 @@ function SuperadminDashboard() {
         }
       }
       setLiveMetrics(metricsMap);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err?.message ?? "No se pudo cargar el listado global de empresas");
+      toast.error(
+        err instanceof Error ? err.message : "No se pudo cargar el listado global de empresas",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -241,9 +243,9 @@ function SuperadminDashboard() {
       setNewAdminNombre("");
       toast.success(`Empresa "${empRow.nombre}" creada con ruta /e/${empRow.slug}`);
       void loadTenantsFromSupabase();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err?.message ?? "No se pudo registrar la nueva empresa");
+      toast.error(err instanceof Error ? err.message : "No se pudo registrar la nueva empresa");
     } finally {
       setIsCreating(false);
     }
@@ -317,7 +319,7 @@ function SuperadminDashboard() {
             value={empresasDisponibles.filter((e) => e.estado === "activa").length}
           />
           <MetricMiniCard
-            label="En prueba (7 días)"
+            label="En muestra / prueba"
             value={empresasDisponibles.filter((e) => e.estado === "en_prueba").length}
           />
           <MetricMiniCard
@@ -383,10 +385,10 @@ function SuperadminDashboard() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="emprendedor">
-                      Plan Emprendedor ($99.000/mes · 1 sede)
+                      Plan Emprendedor ($149.000/mes · 1 sede)
                     </SelectItem>
                     <SelectItem value="negocio">
-                      Plan Negocio ($159.000/mes · 3 sedes)
+                      Plan Negocio ($239.000/mes · 3 sedes)
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -568,10 +570,10 @@ function SuperadminDashboard() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="emprendedor">
-                            Emprendedor ($99.000 · 1 sede · 100 IA)
+                            Emprendedor ($149.000 · 1 sede · 200 IA)
                           </SelectItem>
                           <SelectItem value="negocio">
-                            Negocio ($159.000 · 3 sedes · 250 IA)
+                            Negocio ($239.000 · 3 sedes · 450 IA)
                           </SelectItem>
                         </SelectContent>
                       </Select>

@@ -43,7 +43,7 @@ describe("Arquitectura Multiempresa (src/lib/tenant.ts)", () => {
     expect(empDefaults.ratio_imagen_defecto).toBe("4:5");
     expect(empDefaults.max_sucursales).toBe(1);
     expect(empDefaults.modulo_meta_activo).toBe(false);
-    expect(empDefaults.cuota_mensual_ia).toBe(100);
+    expect(empDefaults.cuota_mensual_ia).toBe(200);
     expect(empDefaults.pilares_defecto).toEqual({
       Educativo: 40,
       Venta: 30,
@@ -70,7 +70,7 @@ describe("Arquitectura Multiempresa (src/lib/tenant.ts)", () => {
     expect(negCustom.ratio_imagen_defecto).toBe("9:16");
     expect(negCustom.max_sucursales).toBe(3);
     expect(negCustom.modulo_meta_activo).toBe(true);
-    expect(negCustom.cuota_mensual_ia).toBe(250);
+    expect(negCustom.cuota_mensual_ia).toBe(450);
   });
 
   it("aplica la matriz de permisos por rol (usuario, admin, superadmin) y bloquea empresas suspendidas", () => {
@@ -156,11 +156,11 @@ describe("Arquitectura Multiempresa (src/lib/tenant.ts)", () => {
 
     expect(evaluateAiQuotaStatus(45, undefined, "emprendedor")).toEqual({
       used: 45,
-      limit: 100,
-      remaining: 55,
+      limit: 200,
+      remaining: 155,
       exceeded: false,
     });
-    expect(evaluateAiQuotaStatus(120, undefined, "emprendedor").exceeded).toBe(true);
+    expect(evaluateAiQuotaStatus(220, undefined, "emprendedor").exceeded).toBe(true);
 
     const csv = serializeTenantHistoryCsv([
       {

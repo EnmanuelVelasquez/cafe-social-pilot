@@ -23,7 +23,7 @@ create table if not exists public.empresas (
     "ratio_imagen_defecto": "4:5",
     "max_sucursales": 1,
     "modulo_meta_activo": false,
-    "cuota_mensual_ia": 100
+    "cuota_mensual_ia": 200
   }'::jsonb,
   created_at timestamptz not null default now()
 );
@@ -239,7 +239,7 @@ begin
 
   v_plan := case when p_plan = 'negocio' then 'negocio' else 'emprendedor' end;
   v_max_sucursales := case when v_plan = 'negocio' then 3 else 1 end;
-  v_cuota_ia := case when v_plan = 'negocio' then 250 else 100 end;
+  v_cuota_ia := case when v_plan = 'negocio' then 450 else 200 end;
 
   v_slug := regexp_replace(lower(coalesce(nullif(trim(p_slug), ''), trim(p_empresa_nombre), 'empresa')), '[^a-z0-9]+', '-', 'g');
   v_slug := trim(both '-' from v_slug);

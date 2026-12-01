@@ -174,7 +174,7 @@ function TenantSlugPortal() {
             <div className="mb-2 flex items-center justify-center gap-2">
               <Badge variant="secondary">{planMeta.name}</Badge>
               <Badge variant={branding.estado === "activa" ? "published" : "pending"}>
-                {branding.estado === "activa" ? "Espacio activo" : "Prueba de 7 días"}
+                {branding.estado === "activa" ? "Espacio activo" : "En muestra"}
               </Badge>
             </div>
             <CardTitle className="font-display text-2xl">{branding.nombre}</CardTitle>

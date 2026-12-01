@@ -49,16 +49,16 @@ export const PLAN_DEFAULT_LIMITS: Record<
 > = {
   emprendedor: {
     name: "Plan Emprendedor",
-    priceMonthlyCop: 99_000,
+    priceMonthlyCop: 149_000,
     max_sucursales: 1,
-    cuota_mensual_ia: 100,
+    cuota_mensual_ia: 200,
     modulo_meta_activo: false,
   },
   negocio: {
     name: "Plan Negocio",
-    priceMonthlyCop: 159_000,
+    priceMonthlyCop: 239_000,
     max_sucursales: 3,
-    cuota_mensual_ia: 250,
+    cuota_mensual_ia: 450,
     modulo_meta_activo: true,
   },
 };
@@ -77,7 +77,7 @@ export const DEFAULT_RESOLVED_TENANT_CONFIG: ResolvedTenantConfig = {
   ratio_imagen_defecto: "4:5",
   max_sucursales: 1,
   modulo_meta_activo: false,
-  cuota_mensual_ia: 100,
+  cuota_mensual_ia: 200,
 };
 
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;

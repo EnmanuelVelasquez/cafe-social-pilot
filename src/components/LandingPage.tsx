@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -7,6 +8,7 @@ import {
   Clock,
   Copy,
   Download,
+  HelpCircle,
   ImageIcon,
   Instagram,
   Facebook,
@@ -31,9 +33,19 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   LANDING_BENEFITS,
+  LANDING_FAQS,
   LANDING_PAIN_POINTS,
   LANDING_PLANS,
+  LANDING_PRIVACY_POLICY,
   LANDING_PROOF_QUOTE,
   buildWhatsAppLeadUrl,
   type LandingBenefit,
@@ -59,6 +71,7 @@ export interface LandingPageProps {
  */
 export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
   const defaultWhatsappHref = buildWhatsAppLeadUrl();
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -89,6 +102,9 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
             </a>
             <a href="#precios" className="transition-colors hover:text-foreground">
               Precios
+            </a>
+            <a href="#dudas" className="transition-colors hover:text-foreground">
+              Dudas
             </a>
           </nav>
 
@@ -166,7 +182,7 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-success" />
-                7 días gratis · sin contratos ni costos ocultos
+                Muestra gratis con 3 fotos · $0 implementación · sin contratos
               </span>
             </div>
           </div>
@@ -459,7 +475,7 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
               Empieza sin contratos ni letra menuda
             </h2>
             <p className="mt-2 text-sm text-muted-foreground sm:text-base">
-              Prueba 7 días gratis sin cobro de implementación, paga lo de un café al día ($3.300 COP) y cancela cuando quieras.
+              Tarifa fija mensual sin cobro de implementación: invierte lo de un café al día ($4.967 COP) y empieza con una muestra gratuita hecha con 3 fotos de tu negocio.
             </p>
           </div>
 
@@ -522,6 +538,34 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
           </div>
         </section>
 
+        {/* Dudas frecuentes (FAQ) */}
+        <section id="dudas" className="mx-auto max-w-6xl px-4 pb-16 md:px-8 md:pb-20">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-semibold uppercase tracking-widest text-primary">
+              Dudas frecuentes
+            </p>
+            <h2 className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl">
+              Respuestas claras antes de pedir tu muestra
+            </h2>
+          </div>
+
+          <div className="mx-auto mt-8 grid max-w-4xl gap-4 md:grid-cols-2">
+            {LANDING_FAQS.map((faq) => (
+              <Card key={faq.id} className="shadow-card">
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-start gap-2.5 font-display text-base leading-snug">
+                    <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <span>{faq.question}</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{faq.answer}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+
         {/* BLOQUE 6: UNA sola acción final — Escríbeme al WhatsApp */}
         <section className="mx-auto max-w-6xl px-4 pb-16 md:px-8 md:pb-24">
           <div className="rounded-3xl bg-cta px-6 py-12 text-center text-primary-foreground shadow-card sm:px-12">
@@ -529,7 +573,8 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
               ¿Listo para tener tu semana de publicaciones resuelta en 10 minutos?
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-primary-foreground/85 sm:text-base">
-              Cuéntame qué vende tu negocio y activamos tu primera semana de prueba hoy mismo.
+              Envíame 3 fotos reales de tu negocio por WhatsApp y recibe hoy tus primeras 3
+              publicaciones listas antes de pagar.
             </p>
             <div className="mt-7 flex justify-center">
               <Button variant="brand" size="lg" className="h-12 px-8 text-base shadow-glow" asChild>
@@ -549,7 +594,17 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
 
       <footer className="border-t bg-card py-6">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-xs text-muted-foreground sm:flex-row md:px-8">
-          <p>AutoSocial AI · Organización de contenido para redes sociales · Ley 1581 de 2012</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+            <span>AutoSocial AI · Organización de contenido para redes sociales</span>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setIsPrivacyOpen(true)}
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
+              Política de datos (Ley 1581)
+            </button>
+          </div>
           <Link
             to={isAuthenticated ? "/" : "/login"}
             className="font-medium text-foreground underline-offset-4 hover:underline"
@@ -558,6 +613,29 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
           </Link>
         </div>
       </footer>
+
+      <Dialog open={isPrivacyOpen} onOpenChange={setIsPrivacyOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Política de datos (Ley 1581 de 2012)</DialogTitle>
+            <DialogDescription>
+              Información transparente sobre el tratamiento de datos e imágenes en AutoSocial AI.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm text-muted-foreground">
+            {LANDING_PRIVACY_POLICY.map((item) => (
+              <p key={item.title}>
+                <strong className="text-foreground">{item.title}:</strong> {item.description}
+              </p>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="brand" onClick={() => setIsPrivacyOpen(false)}>
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
