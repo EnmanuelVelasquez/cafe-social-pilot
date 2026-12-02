@@ -137,7 +137,7 @@ export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
               variant="secondary"
               className="rounded-full px-3.5 py-1 text-xs font-medium"
             >
-              Para cafeterías, comercios y PYMEs que venden en Instagram y Facebook
+              Para comercios locales, servicios y PYMEs que venden en Instagram y Facebook
             </Badge>
 
             <h1 className="font-display text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl lg:text-5xl">

@@ -74,7 +74,7 @@ export const LANDING_BENEFITS: readonly LandingBenefit[] = [
 
 export const LANDING_PROOF_QUOTE = {
   quote: "Entre menos trabajo tengas que hacer, siento que mejor fluyen las cosas.",
-  author: "Dueño de negocio gastronómico",
+  author: "Dueño de comercio local",
   context: "Entrevista real de validación · Piloto activo con Café Don Juan",
 } as const;
 
