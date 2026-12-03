@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WHATSAPP_PHONE,
   LANDING_BENEFITS,
+  LANDING_FAQS,
   LANDING_PAIN_POINTS,
   LANDING_PLANS,
+  LANDING_PRIVACY_POLICY,
   buildWhatsAppLeadUrl,
   resolveWhatsAppPhone,
 } from "@/lib/landing";
@@ -42,10 +44,22 @@ describe("Landing page · reglas y configuración de conversión (src/lib/landin
     ]);
 
     expect(LANDING_PLANS).toHaveLength(2);
+    expect(LANDING_PLANS.map((p) => [p.id, p.priceMonthlyCop])).toEqual([
+      ["emprendedor", 149_000],
+      ["negocio", 239_000],
+    ]);
     for (const plan of LANDING_PLANS) {
       expect(plan.priceMonthlyCop).toBeGreaterThan(0);
       expect(plan.priceLabel).toContain("COP");
       expect(plan.features.length).toBeGreaterThanOrEqual(4);
     }
+
+    expect(LANDING_FAQS.length).toBeGreaterThanOrEqual(3);
+    for (const faq of LANDING_FAQS) {
+      expect(faq.question.trim().length).toBeGreaterThan(10);
+      expect(faq.answer.trim().length).toBeGreaterThan(20);
+    }
+
+    expect(LANDING_PRIVACY_POLICY.length).toBeGreaterThanOrEqual(3);
   });
 });

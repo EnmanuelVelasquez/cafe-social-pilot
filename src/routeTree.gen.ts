@@ -15,6 +15,8 @@ import { Route as LandingRouteImport } from './routes/landing'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MarcaRouteImport } from './routes/marca'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SuperadminRouteImport } from './routes/superadmin'
+import { Route as ESlugRouteImport } from './routes/e.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +48,16 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SuperadminRoute = SuperadminRouteImport.update({
+  id: '/superadmin',
+  path: '/superadmin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ESlugRoute = ESlugRouteImport.update({
+  id: '/e/$slug',
+  path: '/e/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -54,6 +66,8 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/marca': typeof MarcaRoute
   '/settings': typeof SettingsRoute
+  '/superadmin': typeof SuperadminRoute
+  '/e/$slug': typeof ESlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -62,6 +76,8 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/marca': typeof MarcaRoute
   '/settings': typeof SettingsRoute
+  '/superadmin': typeof SuperadminRoute
+  '/e/$slug': typeof ESlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -71,12 +87,30 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/marca': typeof MarcaRoute
   '/settings': typeof SettingsRoute
+  '/superadmin': typeof SuperadminRoute
+  '/e/$slug': typeof ESlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/activos' | '/landing' | '/login' | '/marca' | '/settings'
+  fullPaths:
+    | '/'
+    | '/activos'
+    | '/landing'
+    | '/login'
+    | '/marca'
+    | '/settings'
+    | '/superadmin'
+    | '/e/$slug'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/activos' | '/landing' | '/login' | '/marca' | '/settings'
+  to:
+    | '/'
+    | '/activos'
+    | '/landing'
+    | '/login'
+    | '/marca'
+    | '/settings'
+    | '/superadmin'
+    | '/e/$slug'
   id:
     | '__root__'
     | '/'
@@ -85,6 +119,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/marca'
     | '/settings'
+    | '/superadmin'
+    | '/e/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -94,6 +130,8 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MarcaRoute: typeof MarcaRoute
   SettingsRoute: typeof SettingsRoute
+  SuperadminRoute: typeof SuperadminRoute
+  ESlugRoute: typeof ESlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -140,6 +178,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/superadmin': {
+      id: '/superadmin'
+      path: '/superadmin'
+      fullPath: '/superadmin'
+      preLoaderRoute: typeof SuperadminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/e/$slug': {
+      id: '/e/$slug'
+      path: '/e/$slug'
+      fullPath: '/e/$slug'
+      preLoaderRoute: typeof ESlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -150,6 +202,8 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MarcaRoute: MarcaRoute,
   SettingsRoute: SettingsRoute,
+  SuperadminRoute: SuperadminRoute,
+  ESlugRoute: ESlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

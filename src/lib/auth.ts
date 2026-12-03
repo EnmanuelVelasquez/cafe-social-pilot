@@ -1,4 +1,10 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import {
+  DEFAULT_TENANT_COLOR,
+  isMissingMultitenantSchemaError,
+  normalizeTenantConfig,
+} from "@/lib/tenant";
+import type { Empresa, Perfil } from "@/types";
 
 export const MIN_SIGNUP_PASSWORD_LENGTH = 8;
 export const MIN_LOGIN_PASSWORD_LENGTH = 6;
@@ -221,4 +227,144 @@ export async function ensureUserPerfil(
   }
 
   return null;
+}
+
+export interface TenantSessionResolution {
+  perfil: Perfil | null;
+  empresa: Empresa | null;
+  schemaMigrated: boolean;
+}
+
+/**
+ * Resuelve el perfil multiempresa (`empresa_id`, `rol`, `activo`) y su registro en `empresas`
+ * ejecutando auto-alta atómica (`bootstrap_tenant_for_current_user`) si el usuario aún no
+ * pertenece a ninguna empresa. Si la BD remota aún no tiene la migración, degrada en modo seguro.
+ */
+export async function resolveTenantSessionForUser(
+  client: Pick<SupabaseClient, "from"> & Partial<Pick<SupabaseClient, "rpc">>,
+  user: Pick<User, "id" | "email" | "user_metadata">,
+): Promise<TenantSessionResolution> {
+  const fullNameMeta =
+    user.user_metadata && typeof user.user_metadata["full_name"] === "string"
+      ? user.user_metadata["full_name"]
+      : undefined;
+  const empresaNombreMeta =
+    user.user_metadata && typeof user.user_metadata["empresa_nombre"] === "string"
+      ? user.user_metadata["empresa_nombre"]
+      : undefined;
+  const displayName = deriveProfileDisplayName(user.email, fullNameMeta);
+
+  const perfilRes = await client
+    .from("perfiles")
+    .select("id, user_id, empresa_id, nombre, email, rol, activo, created_at")
+    .eq("user_id", user.id)
+    .limit(1);
+
+  if (perfilRes.error) {
+    if (isMissingMultitenantSchemaError(perfilRes.error)) {
+      const legacyId = await ensureUserPerfil(client, user);
+      return {
+        perfil: legacyId
+          ? {
+              id: legacyId,
+              user_id: user.id,
+              nombre: displayName,
+              email: user.email ?? null,
+              rol: "admin",
+              activo: true,
+            }
+          : null,
+        empresa: null,
+        schemaMigrated: false,
+      };
+    }
+    return { perfil: null, empresa: null, schemaMigrated: true };
+  }
+
+  let perfil = Array.isArray(perfilRes.data)
+    ? ((perfilRes.data[0] as Perfil | undefined) ?? null)
+    : null;
+
+  const needsBootstrap =
+    (!perfil || (!perfil.empresa_id && perfil.rol !== "superadmin")) &&
+    typeof client.rpc === "function";
+
+  if (needsBootstrap && client.rpc) {
+    const rpcRes = await client.rpc("bootstrap_tenant_for_current_user", {
+      p_empresa_nombre: empresaNombreMeta?.trim() || displayName,
+      p_admin_nombre: displayName,
+      p_color: DEFAULT_TENANT_COLOR,
+    });
+    if (!rpcRes.error) {
+      const refreshed = await client
+        .from("perfiles")
+        .select("id, user_id, empresa_id, nombre, email, rol, activo, created_at")
+        .eq("user_id", user.id)
+        .limit(1);
+      if (!refreshed.error && Array.isArray(refreshed.data) && refreshed.data[0]) {
+        perfil = refreshed.data[0] as Perfil;
+      }
+    }
+  }
+
+  if (!perfil) {
+    const fallbackId = await ensureUserPerfil(client, user);
+    return {
+      perfil: fallbackId
+        ? {
+            id: fallbackId,
+            user_id: user.id,
+            nombre: displayName,
+            email: user.email ?? null,
+            rol: "admin",
+            activo: true,
+          }
+        : null,
+      empresa: null,
+      schemaMigrated: true,
+    };
+  }
+
+  let empresa: Empresa | null = null;
+  if (perfil.empresa_id) {
+    const empRes = await client
+      .from("empresas")
+      .select("*")
+      .eq("id", perfil.empresa_id)
+      .maybeSingle();
+
+    if (!empRes.error && empRes.data) {
+      const rawEmp = empRes.data as Empresa;
+      empresa = {
+        ...rawEmp,
+        configuracion: normalizeTenantConfig(rawEmp.configuracion, rawEmp.plan),
+      };
+    }
+  }
+
+  return {
+    perfil: {
+      ...perfil,
+      email: perfil.email ?? user.email ?? null,
+      rol: perfil.rol ?? "admin",
+      activo: perfil.activo ?? true,
+    },
+    empresa,
+    schemaMigrated: true,
+  };
+}
+
+/**
+ * Consulta la identidad visual pública (línea blanca) de una empresa a partir de su `slug` (`/e/<slug>`).
+ */
+export async function fetchEmpresaBrandingBySlug(
+  client: Pick<SupabaseClient, "rpc">,
+  slug: string,
+): Promise<Pick<Empresa, "id" | "nombre" | "slug" | "logo_url" | "color_principal" | "plan" | "estado"> | null> {
+  const { data, error } = await client.rpc("get_empresa_branding_by_slug", {
+    p_slug: slug,
+  });
+  if (error || !data) return null;
+  const row = Array.isArray(data) ? data[0] : data;
+  return row ? (row as Pick<Empresa, "id" | "nombre" | "slug" | "logo_url" | "color_principal" | "plan" | "estado">) : null;
 }

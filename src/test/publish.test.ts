@@ -21,6 +21,7 @@ import {
   sanitizeMetaAccessToken,
 } from "@/lib/publish";
 import type { PublishStatus } from "@/types";
+import { verifyTenantPublishingAllowed } from "@/lib/publish-server";
 
 describe("Etapa 4 · Máquina de estados de publicación e idempotencia (src/lib/publish.ts)", () => {
   it("normaliza variantes de texto al estado canónico", () => {
@@ -681,5 +682,33 @@ describe("Publicación Manual Asistida y aislamiento del piloto Meta", () => {
       hasOwnToken: false,
       usesPilotServerEnv: false,
     });
+  });
+
+  it("bloquea publicación automática en servidor cuando la empresa está suspendida", async () => {
+    const mockClient = (estado: string) => ({
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () =>
+              table === "sucursales"
+                ? { data: { id: "suc-1", empresa_id: "emp-1" }, error: null }
+                : { data: { id: "emp-1", nombre: "Asadero El Roble", estado }, error: null },
+          }),
+        }),
+      }),
+    });
+
+    const blocked = await verifyTenantPublishingAllowed(
+      mockClient("suspendida") as never,
+      "suc-1",
+    );
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.reason).toContain("suspendida");
+
+    const active = await verifyTenantPublishingAllowed(
+      mockClient("activa") as never,
+      "suc-1",
+    );
+    expect(active.allowed).toBe(true);
   });
 });

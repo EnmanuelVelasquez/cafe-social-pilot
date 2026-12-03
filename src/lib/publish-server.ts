@@ -248,6 +248,45 @@ async function fetchPostWithFallback(
   throw new Error(`Error leyendo publicación: ${extendedRes.error.message}`);
 }
 
+export async function verifyTenantPublishingAllowed(
+  supabase: Pick<SupabaseClient, "from">,
+  sucursalId: string,
+): Promise<{ allowed: boolean; reason?: string | undefined }> {
+  try {
+    const sucRes = await supabase
+      .from("sucursales")
+      .select("id, empresa_id")
+      .eq("id", sucursalId)
+      .maybeSingle();
+
+    if (sucRes.error || !sucRes.data) {
+      return { allowed: true };
+    }
+    const empresaId = (sucRes.data as { empresa_id?: string | null }).empresa_id;
+    if (!empresaId) return { allowed: true };
+
+    const empRes = await supabase
+      .from("empresas")
+      .select("id, nombre, estado")
+      .eq("id", empresaId)
+      .maybeSingle();
+
+    if (empRes.error || !empRes.data) {
+      return { allowed: true };
+    }
+    const emp = empRes.data as { nombre?: string | null; estado?: string | null };
+    if (emp.estado === "suspendida") {
+      return {
+        allowed: false,
+        reason: `La empresa "${emp.nombre ?? empresaId}" está suspendida. Reactívala para publicar en Meta.`,
+      };
+    }
+    return { allowed: true };
+  } catch {
+    return { allowed: true };
+  }
+}
+
 async function updatePostWithFallback(
   supabase: SupabaseClient,
   publicacionId: string,
@@ -343,6 +382,26 @@ export async function publishPostOnServer(
       publishedAtIso: post.publicado_en ?? null,
       attempts: currentAttempts,
       errorMessage: currentStatus === "publicado" ? null : idempotency.reason,
+    };
+  }
+
+  const tenantPublishGate = await verifyTenantPublishingAllowed(supabase, post.sucursal_id);
+  if (!tenantPublishGate.allowed) {
+    const suspendedMsg =
+      tenantPublishGate.reason ?? "Empresa suspendida: publicación en Meta bloqueada.";
+    await updatePostWithFallback(
+      supabase,
+      publicacionId,
+      { estado: "error", ultimo_error: suspendedMsg },
+      { estado: "error" },
+    );
+    return {
+      ok: false,
+      publicacionId,
+      status: "error",
+      ...(input.fromCron === true ? { skipped: true } : {}),
+      attempts: currentAttempts,
+      errorMessage: suspendedMsg,
     };
   }
 
@@ -838,6 +897,14 @@ export async function syncMetaIntegrationOnServer(
 ): Promise<SyncMetaIntegrationResult> {
   try {
     const supabase = createServerSupabaseClient(envOverride, data.accessToken);
+    const tenantPublishGate = await verifyTenantPublishingAllowed(supabase, data.sucursalId);
+    if (!tenantPublishGate.allowed) {
+      return {
+        ok: false,
+        errorMessage: tenantPublishGate.reason ?? "La empresa está suspendida.",
+      };
+    }
+
     const existingRes = await supabase
       .from("integraciones_sociales")
       .select("*")
@@ -889,16 +956,27 @@ export async function syncMetaIntegrationOnServer(
         })
         .eq("id", existing.id);
     } else {
-      await supabase.from("integraciones_sociales").insert([
-        {
-          sucursal_id: data.sucursalId,
-          plataforma: "Instagram_Graph_API",
-          token_cifrado: null,
-          page_id: resolvedPageId ?? null,
-          ig_user_id: resolvedIgUserId ?? null,
-          token_expira_en: null,
-        },
-      ]);
+      const sucMeta = await supabase
+        .from("sucursales")
+        .select("empresa_id")
+        .eq("id", data.sucursalId)
+        .maybeSingle();
+      const resolvedEmpresaId =
+        sucMeta.data && typeof sucMeta.data === "object" && "empresa_id" in sucMeta.data
+          ? (sucMeta.data as { empresa_id?: string | null }).empresa_id
+          : undefined;
+      const insertPayload: Record<string, unknown> = {
+        sucursal_id: data.sucursalId,
+        plataforma: "Instagram_Graph_API",
+        token_cifrado: null,
+        page_id: resolvedPageId ?? null,
+        ig_user_id: resolvedIgUserId ?? null,
+        token_expira_en: null,
+      };
+      if (resolvedEmpresaId) {
+        insertPayload["empresa_id"] = resolvedEmpresaId;
+      }
+      await supabase.from("integraciones_sociales").insert([insertPayload]);
     }
 
     return {

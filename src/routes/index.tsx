@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import {
   CalendarClock,
@@ -60,6 +60,8 @@ import {
   isZeroInventory,
   parseTags,
   posts as samplePosts,
+  sampleRobleAssets,
+  sampleRoblePosts,
   toDatetimeLocalInputValue,
   validatePostEditPayload,
   type Asset,
@@ -79,8 +81,12 @@ import {
   publishPostServerFn,
 } from "@/lib/publish-server";
 import { normalizeSocialNetworkLabel } from "@/lib/security";
-import { useBranchStore } from "@/lib/store";
+import { useBranchStore, useTenantStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import {
+  isMissingMultitenantSchemaError,
+  normalizeTenantConfig,
+} from "@/lib/tenant";
 import type { PublishStatus } from "@/types";
 
 export const Route = createFileRoute("/")({
@@ -151,7 +157,13 @@ function getStatusBadgeProps(status: PublishStatus): {
 }
 
 function Dashboard() {
+  const navigate = useNavigate();
   const { sucursalActiva } = useBranchStore();
+  const { empresaActiva, permisos } = useTenantStore();
+  const tenantCfg = normalizeTenantConfig(
+    empresaActiva?.configuracion,
+    empresaActiva?.plan ?? "emprendedor",
+  );
   const { session } = useAuthSession();
   const [posts, setPosts] = useState<PostData[]>([]);
   const [branchAssets, setBranchAssets] = useState<Asset[]>([]);
@@ -162,9 +174,19 @@ function Dashboard() {
   const [publishingPostId, setPublishingPostId] = useState<string | null>(null);
   const [markingPublishedId, setMarkingPublishedId] = useState<string | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
-  const [auto, setAuto] = useState(false);
+  const [auto, setAuto] = useState(tenantCfg.modo_autonomo_defecto);
   const [postTab, setPostTab] = useState<PostFilterTab>("all");
   const [editing, setEditing] = useState<EditingPostState | null>(null);
+
+  useEffect(() => {
+    setAuto(tenantCfg.modo_autonomo_defecto);
+  }, [tenantCfg.modo_autonomo_defecto, empresaActiva?.id]);
+
+  useEffect(() => {
+    if (permisos.canAccessSuperadmin && !empresaActiva) {
+      void navigate({ to: "/superadmin" });
+    }
+  }, [permisos.canAccessSuperadmin, empresaActiva, navigate]);
 
   useEffect(() => {
     if (!sucursalActiva) {
@@ -175,10 +197,27 @@ function Dashboard() {
 
     const fetchDashboardData = async () => {
       if (!supabase) {
+        const targetEmpresaId =
+          sucursalActiva.empresa_id ?? empresaActiva?.id ?? "emp-cafe-don-juan";
+        const isRoble = targetEmpresaId === "emp-asadero-el-roble";
+        const isCafe = targetEmpresaId === "emp-cafe-don-juan";
+        const scopedPosts = isRoble
+          ? sampleRoblePosts
+          : isCafe
+            ? samplePosts
+            : [];
+        const scopedAssets = isRoble
+          ? sampleRobleAssets
+          : isCafe
+            ? sampleAssets
+            : [];
+
         setPosts(
-          samplePosts.map((p, idx) => {
-            const fallbackDate = new Date(Date.now() + (idx + 1) * 3600 * 1000 * 6).toISOString();
-            const matchedSampleAsset = sampleAssets.find((a) => a.img === p.img);
+          scopedPosts.map((p, idx) => {
+            const fallbackDate = new Date(
+              Date.now() + (idx + 1) * 3600 * 1000 * tenantCfg.intervalo_horas_post,
+            ).toISOString();
+            const matchedSampleAsset = scopedAssets.find((a) => a.img === p.img);
             return {
               ...p,
               id: String(p.id),
@@ -188,7 +227,7 @@ function Dashboard() {
             };
           }),
         );
-        setBranchAssets(sampleAssets);
+        setBranchAssets(scopedAssets);
         setHasActiveIntegration(false);
         setIsTokenExpired(false);
         return;
@@ -359,7 +398,9 @@ function Dashboard() {
 
       const initialStatus = resolveInitialPostStatus(auto);
       const nextNetwork = posts.length % 2 === 0 ? "Instagram" : "Facebook";
-      const scheduledDate = new Date(Date.now() + (posts.length + 1) * 3600 * 1000 * 6);
+      const scheduledDate = new Date(
+        Date.now() + (posts.length + 1) * 3600 * 1000 * tenantCfg.intervalo_horas_post,
+      );
       const scheduledIso = scheduledDate.toISOString();
       const providerBadge =
         provider === "gemini"
@@ -383,21 +424,39 @@ function Dashboard() {
         return;
       }
 
-      const { data: inserted, error: insertError } = await supabase
+      const tenantEmpresaId = sucursalActiva.empresa_id ?? empresaActiva?.id;
+      const insertPayload: Record<string, unknown> = {
+        sucursal_id: sucursalActiva.id,
+        texto_copy: aiResponse.copy_text,
+        fecha_publicacion: scheduledIso,
+        red_social: nextNetwork,
+        estado: initialStatus,
+        activo_id: String(matchedAsset.id),
+      };
+      if (tenantEmpresaId) {
+        insertPayload["empresa_id"] = tenantEmpresaId;
+      }
+
+      let insertRes = await supabase
         .from("publicaciones")
-        .insert([
-          {
-            sucursal_id: sucursalActiva.id,
-            texto_copy: aiResponse.copy_text,
-            fecha_publicacion: scheduledIso,
-            red_social: nextNetwork,
-            estado: initialStatus,
-            activo_id: String(matchedAsset.id),
-          },
-        ])
+        .insert([insertPayload])
         .select()
         .single();
 
+      if (
+        insertRes.error &&
+        insertPayload["empresa_id"] &&
+        isMissingMultitenantSchemaError(insertRes.error)
+      ) {
+        delete insertPayload["empresa_id"];
+        insertRes = await supabase
+          .from("publicaciones")
+          .insert([insertPayload])
+          .select()
+          .single();
+      }
+
+      const { data: inserted, error: insertError } = insertRes;
       if (insertError) throw insertError;
 
       if (inserted) {
@@ -923,6 +982,34 @@ function Dashboard() {
     { label: "Publicados este mes", value: publishedThisMonth, icon: CheckCircle2, tone: "bg-success-soft text-success" },
     { label: "Activos Disponibles en Galería", value: branchAssets.length, icon: ImageIcon, tone: "bg-violet-soft text-violet" },
   ];
+
+  if (permisos.canAccessSuperadmin && !empresaActiva) {
+    return (
+      <AppShell
+        title={<span className="text-cta">AutoSocial AI · Administración SaaS</span>}
+        subtitle="Gestión global de empresas clientes"
+      >
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <Card className="max-w-md text-center shadow-card">
+            <CardHeader className="items-center pb-2">
+              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary-soft text-primary">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm font-medium text-muted-foreground">
+                Tu sesión tiene rol de <strong>Superadministrador</strong>. Gestiona las empresas
+                clientes desde tu panel central.
+              </p>
+              <Button variant="cta" asChild>
+                <Link to="/superadmin">Abrir Panel Superadmin</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AppShell>
+    );
+  }
 
   if (!sucursalActiva) {
     return (
