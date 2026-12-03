@@ -755,6 +755,7 @@ function Settings() {
         .from("perfiles")
         .insert([
           {
+            user_id: null,
             empresa_id: empresaActiva.id,
             nombre: cleanNombre,
             email: cleanEmail,

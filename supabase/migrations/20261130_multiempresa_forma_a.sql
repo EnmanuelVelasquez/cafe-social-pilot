@@ -39,11 +39,20 @@ alter table public.perfiles
   add column if not exists activo boolean not null default true,
   add column if not exists email text;
 
--- Permitir invitar empleados por correo desde /settings antes de que inicien sesión (user_id null hasta vincular)
+-- Permitir invitar empleados por correo desde /settings antes de que inicien sesión (user_id null hasta vincular),
+-- quitar default auth.uid() heredado en user_id, liberar NOT NULL heredado de perfiles.tono
 -- y permitir crear sedes desde /superadmin sin perfil de creador obligatorio
 do $$
 begin
   alter table public.perfiles alter column user_id drop not null;
+  alter table public.perfiles alter column user_id drop default;
+exception
+  when undefined_column then null;
+end $$;
+
+do $$
+begin
+  alter table public.perfiles alter column tono drop not null;
 exception
   when undefined_column then null;
 end $$;
@@ -146,6 +155,115 @@ alter table public.sucursales alter column empresa_id set not null;
 alter table public.activos alter column empresa_id set not null;
 alter table public.publicaciones alter column empresa_id set not null;
 alter table public.integraciones_sociales alter column empresa_id set not null;
+
+-- Consolidar y deduplicar filas repetidas en perfiles antes de crear índices únicos (preservando FKs como sucursales.perfil_id)
+do $$
+declare
+  r record;
+  v_keep_id uuid;
+  v_dup record;
+  v_fk record;
+begin
+  for r in
+    select user_id
+    from public.perfiles
+    where user_id is not null
+    group by user_id
+    having count(*) > 1
+  loop
+    select id into v_keep_id
+    from public.perfiles
+    where user_id = r.user_id
+    order by
+      (case when rol = 'superadmin' then 0 else 1 end),
+      (case when empresa_id is not null then 0 else 1 end),
+      created_at asc nulls last,
+      id asc
+    limit 1;
+
+    update public.perfiles k
+    set email = coalesce(k.email, (select d.email from public.perfiles d where d.user_id = r.user_id and d.email is not null order by d.created_at asc nulls last limit 1)),
+        empresa_id = case
+          when k.rol = 'superadmin' then null
+          else coalesce(k.empresa_id, (select d.empresa_id from public.perfiles d where d.user_id = r.user_id and d.empresa_id is not null order by d.created_at asc nulls last limit 1))
+        end
+    where k.id = v_keep_id;
+
+    for v_dup in
+      select id
+      from public.perfiles
+      where user_id = r.user_id and id <> v_keep_id
+    loop
+      for v_fk in
+        select
+          ns.nspname as schema_name,
+          cls.relname as table_name,
+          att.attname as column_name
+        from pg_constraint c
+        join pg_class cls on cls.oid = c.conrelid
+        join pg_namespace ns on ns.oid = cls.relnamespace
+        join pg_attribute att on att.attrelid = cls.oid and att.attnum = any(c.conkey)
+        where c.contype = 'f'
+          and c.confrelid = 'public.perfiles'::regclass
+          and array_length(c.conkey, 1) = 1
+      loop
+        execute format(
+          'update %I.%I set %I = $1 where %I = $2',
+          v_fk.schema_name, v_fk.table_name, v_fk.column_name, v_fk.column_name
+        ) using v_keep_id, v_dup.id;
+      end loop;
+
+      delete from public.perfiles where id = v_dup.id;
+    end loop;
+  end loop;
+
+  for r in
+    select empresa_id, lower(email) as norm_email
+    from public.perfiles
+    where email is not null and trim(email) <> ''
+    group by empresa_id, lower(email)
+    having count(*) > 1
+  loop
+    select id into v_keep_id
+    from public.perfiles
+    where empresa_id is not distinct from r.empresa_id
+      and lower(email) = r.norm_email
+    order by
+      (case when user_id is not null then 0 else 1 end),
+      created_at asc nulls last,
+      id asc
+    limit 1;
+
+    for v_dup in
+      select id
+      from public.perfiles
+      where empresa_id is not distinct from r.empresa_id
+        and lower(email) = r.norm_email
+        and id <> v_keep_id
+    loop
+      for v_fk in
+        select
+          ns.nspname as schema_name,
+          cls.relname as table_name,
+          att.attname as column_name
+        from pg_constraint c
+        join pg_class cls on cls.oid = c.conrelid
+        join pg_namespace ns on ns.oid = cls.relnamespace
+        join pg_attribute att on att.attrelid = cls.oid and att.attnum = any(c.conkey)
+        where c.contype = 'f'
+          and c.confrelid = 'public.perfiles'::regclass
+          and array_length(c.conkey, 1) = 1
+      loop
+        execute format(
+          'update %I.%I set %I = $1 where %I = $2',
+          v_fk.schema_name, v_fk.table_name, v_fk.column_name, v_fk.column_name
+        ) using v_keep_id, v_dup.id;
+      end loop;
+
+      delete from public.perfiles where id = v_dup.id;
+    end loop;
+  end loop;
+end $$;
 
 -- Índices compuestos por inquilino y restricciones de unicidad por usuario / invitación
 create index if not exists idx_perf_empresa on public.perfiles(empresa_id);
