@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { resolveNextBranchStateAfterDelete, useBranchStore } from "@/lib/store";
+import {
+  resolveNextBranchStateAfterDelete,
+  selectActiveBranchById,
+  shouldShowBranchSelector,
+  useBranchStore,
+  useTenantStore,
+} from "@/lib/store";
 import type { Sucursal } from "@/types";
 
 const sampleBranches: Sucursal[] = [
@@ -72,5 +78,63 @@ describe("useBranchStore", () => {
     );
     expect(next.sucursales).toEqual([sampleBranches[1]!]);
     expect(next.sucursalActiva).toEqual(sampleBranches[1]!);
+  });
+
+  it("selecciona una sucursal por id con selectActiveBranchById y retorna null si no existe", () => {
+    expect(selectActiveBranchById(sampleBranches, "suc-2")).toEqual(sampleBranches[1]!);
+    expect(selectActiveBranchById(sampleBranches, "no-existe")).toBeNull();
+    expect(selectActiveBranchById(sampleBranches, "")).toBeNull();
+  });
+
+  it("determina cuándo mostrar el selector global de sucursales con shouldShowBranchSelector", () => {
+    expect(
+      shouldShowBranchSelector({ sucursalesCount: 0, rol: "admin", hasActiveEmpresa: true }),
+    ).toBe(false);
+    expect(
+      shouldShowBranchSelector({ sucursalesCount: 1, rol: "admin", hasActiveEmpresa: true }),
+    ).toBe(false);
+    expect(
+      shouldShowBranchSelector({ sucursalesCount: 3, rol: "admin", hasActiveEmpresa: true }),
+    ).toBe(true);
+    expect(
+      shouldShowBranchSelector({ sucursalesCount: 2, rol: "usuario", hasActiveEmpresa: true }),
+    ).toBe(true);
+    expect(
+      shouldShowBranchSelector({ sucursalesCount: 4, rol: "superadmin", hasActiveEmpresa: false }),
+    ).toBe(false);
+    expect(
+      shouldShowBranchSelector({ sucursalesCount: 2, rol: "superadmin", hasActiveEmpresa: true }),
+    ).toBe(true);
+  });
+});
+
+describe("useTenantStore resolución de permisos", () => {
+  beforeEach(() => {
+    useTenantStore.getState().resetTenantState();
+  });
+
+  it("limpia isTenantResolving al resolver sesión, reiniciar estado o activar demo", () => {
+    useTenantStore.getState().setTenantResolving(true);
+    expect(useTenantStore.getState().isTenantResolving).toBe(true);
+
+    useTenantStore.getState().setTenantSession({
+      empresa: null,
+      perfil: {
+        id: "perf-sa",
+        user_id: "uid-sa",
+        empresa_id: null,
+        nombre: "Superadmin",
+        email: "sa@autosocial.ai",
+        rol: "superadmin",
+        activo: true,
+      },
+    });
+    expect(useTenantStore.getState().isTenantResolving).toBe(false);
+    expect(useTenantStore.getState().permisos.canAccessSuperadmin).toBe(true);
+
+    useTenantStore.getState().setTenantResolving(true);
+    useTenantStore.getState().resetTenantState();
+    expect(useTenantStore.getState().isTenantResolving).toBe(false);
+    expect(useTenantStore.getState().permisos.canAccessSuperadmin).toBe(false);
   });
 });

@@ -41,6 +41,32 @@ export function resolveNextBranchStateAfterDelete(
   };
 }
 
+/**
+ * Selecciona una sucursal por identificador dentro de la lista disponible del espacio activo.
+ */
+export function selectActiveBranchById(
+  sucursales: Sucursal[],
+  branchId: string,
+): Sucursal | null {
+  if (!branchId) return null;
+  return sucursales.find((s) => s.id === branchId) ?? null;
+}
+
+/**
+ * Determina si debe mostrarse el selector rápido de sucursales en la navegación global.
+ * Requiere más de una sede cargada y no mostrarse en la vista global sin empresa del superadmin.
+ */
+export function shouldShowBranchSelector(params: {
+  sucursalesCount: number;
+  rol: TenantRole;
+  hasActiveEmpresa: boolean;
+}): boolean {
+  if (params.rol === "superadmin" && !params.hasActiveEmpresa) {
+    return false;
+  }
+  return params.sucursalesCount > 1;
+}
+
 export interface BranchState {
   sucursales: Sucursal[];
   sucursalActiva: Sucursal | null;
@@ -80,6 +106,8 @@ export interface TenantState {
   demoBranchesPool: Sucursal[];
   demoMetricsByEmpresa: Record<string, DemoUsageMetrics>;
   permisos: TenantPermissions;
+  isTenantResolving: boolean;
+  setTenantResolving: (isResolving: boolean) => void;
   setTenantSession: (payload: {
     empresa: Empresa | null;
     perfil: Perfil | null;
@@ -127,6 +155,9 @@ export const useTenantStore = create<TenantState>()((set, get) => ({
   demoBranchesPool: [],
   demoMetricsByEmpresa: DEFAULT_DEMO_METRICS,
   permisos: DEFAULT_PERMISSIONS,
+  isTenantResolving: false,
+
+  setTenantResolving: (isTenantResolving) => set({ isTenantResolving }),
 
   setTenantSession: ({ empresa, perfil, empresas, equipo }) =>
     set((state) => ({
@@ -139,6 +170,7 @@ export const useTenantStore = create<TenantState>()((set, get) => ({
         empresa?.estado,
         perfil?.activo,
       ),
+      isTenantResolving: false,
     })),
 
   setEmpresasDisponibles: (empresasDisponibles) => set({ empresasDisponibles }),
@@ -198,6 +230,7 @@ export const useTenantStore = create<TenantState>()((set, get) => ({
         defaultEmp.estado,
         defaultPerfil.activo,
       ),
+      isTenantResolving: false,
     });
     useBranchStore.getState().setSucursales(sampleBranches);
     useBranchStore.getState().setSucursalActiva(sampleBranches[0] ?? null);
@@ -222,6 +255,7 @@ export const useTenantStore = create<TenantState>()((set, get) => ({
         equipoEmpresa: [],
         demoBranchesPool: branchesPool,
         permisos: resolveTenantPermissions("superadmin", null, true),
+        isTenantResolving: false,
       });
       useBranchStore.getState().resetBranches();
       return;
@@ -267,6 +301,7 @@ export const useTenantStore = create<TenantState>()((set, get) => ({
         targetEmpresa?.estado,
         matchingPerfil.activo,
       ),
+      isTenantResolving: false,
     });
     useBranchStore.getState().setSucursales(tenantBranches);
     useBranchStore.getState().setSucursalActiva(tenantBranches[0] ?? null);
@@ -324,5 +359,6 @@ export const useTenantStore = create<TenantState>()((set, get) => ({
       perfilActual: null,
       equipoEmpresa: [],
       permisos: DEFAULT_PERMISSIONS,
+      isTenantResolving: false,
     }),
 }));

@@ -22,7 +22,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { sampleBranches } from "@/lib/data";
-import { useBranchStore, useTenantStore } from "@/lib/store";
+import {
+  selectActiveBranchById,
+  shouldShowBranchSelector,
+  useBranchStore,
+  useTenantStore,
+} from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import {
   PLAN_DEFAULT_LIMITS,
@@ -43,16 +48,19 @@ export function AppShell({
   action?: ReactNode;
   children: ReactNode;
 }) {
-  const { sucursales, sucursalActiva, setSucursales, setSucursalActiva } = useBranchStore();
+  const { sucursales, sucursalActiva, setSucursales, setSucursalActiva, resetBranches } =
+    useBranchStore();
   const {
     empresaActiva,
     perfilActual,
     empresasDisponibles,
     permisos,
+    isTenantResolving,
     initDemoTenantMode,
     switchDemoContext,
   } = useTenantStore();
   const { user, isDemoMode, signOut } = useAuthSession();
+  const isGlobalSuperadminView = permisos.rol === "superadmin" && !empresaActiva;
 
   useEffect(() => {
     if (isDemoMode && !perfilActual) {
@@ -65,6 +73,13 @@ export function AppShell({
   }, [empresaActiva?.color_principal]);
 
   useEffect(() => {
+    if (isTenantResolving) return;
+    if (isGlobalSuperadminView) {
+      if (sucursales.length > 0 || sucursalActiva) {
+        resetBranches();
+      }
+      return;
+    }
     if (sucursales.length > 0) return;
     if (!supabase) {
       const targetEmpresaId = empresaActiva?.id ?? "emp-cafe-don-juan";
@@ -76,9 +91,6 @@ export function AppShell({
           setSucursalActiva(fallback[0]);
         }
       }
-      return;
-    }
-    if (permisos.rol === "superadmin" && !empresaActiva) {
       return;
     }
     let active = true;
@@ -101,12 +113,15 @@ export function AppShell({
       active = false;
     };
   }, [
+    isTenantResolving,
+    isGlobalSuperadminView,
     sucursales.length,
+    sucursalActiva,
     setSucursales,
     setSucursalActiva,
+    resetBranches,
     user?.id,
     empresaActiva?.id,
-    permisos.rol,
   ]);
 
   const navItems = [
@@ -135,6 +150,17 @@ export function AppShell({
   ).toUpperCase();
 
   const planInfo = empresaActiva ? PLAN_DEFAULT_LIMITS[empresaActiva.plan] : null;
+  const canSwitchBranches = shouldShowBranchSelector({
+    sucursalesCount: sucursales.length,
+    rol: permisos.rol,
+    hasActiveEmpresa: Boolean(empresaActiva),
+  });
+  const handleSelectBranch = (branchId: string) => {
+    const nextBranch = selectActiveBranchById(sucursales, branchId);
+    if (nextBranch) {
+      setSucursalActiva(nextBranch);
+    }
+  };
   const demoSelectionValue =
     permisos.rol === "superadmin"
       ? "superadmin"
@@ -200,6 +226,19 @@ export function AppShell({
         </nav>
 
         <div className="mt-auto space-y-2">
+          {canSwitchBranches && (
+            <div className="space-y-1.5 rounded-xl border bg-muted/40 p-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Sucursal activa ({sucursales.length})
+              </p>
+              <BranchSelector
+                sucursales={sucursales}
+                activeBranchId={sucursalActiva?.id ?? ""}
+                onSelectBranchId={handleSelectBranch}
+              />
+            </div>
+          )}
+
           {isDemoMode && (
             <div className="space-y-1.5 rounded-xl border bg-muted/40 p-2.5">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -309,8 +348,8 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-10">
-        <div className="mb-6 grid gap-4 sm:flex sm:items-end sm:justify-between">
+      <main className="mx-auto min-w-0 max-w-6xl px-4 py-6 md:px-8 md:py-10">
+        <div className="mb-6 grid min-w-0 gap-4 sm:flex sm:items-end sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-display text-2xl font-bold tracking-tight md:text-3xl">
@@ -321,17 +360,25 @@ export function AppShell({
                   <Building2 className="h-3.5 w-3.5" /> {empresaActiva.nombre}
                 </Badge>
               )}
-              {sucursalActiva ? (
-                <Badge className="flex items-center gap-1.5" variant="secondary">
-                  <Store className="h-3.5 w-3.5" /> {sucursalActiva.nombre}
-                </Badge>
-              ) : (
-                permisos.rol !== "superadmin" && (
-                  <Badge className="text-xs text-muted-foreground" variant="outline">
-                    Sin sucursal seleccionada
+              {!isGlobalSuperadminView &&
+                (canSwitchBranches ? (
+                  <BranchSelector
+                    sucursales={sucursales}
+                    activeBranchId={sucursalActiva?.id ?? ""}
+                    onSelectBranchId={handleSelectBranch}
+                    compact
+                  />
+                ) : sucursalActiva ? (
+                  <Badge className="flex items-center gap-1.5" variant="secondary">
+                    <Store className="h-3.5 w-3.5" /> {sucursalActiva.nombre}
                   </Badge>
-                )
-              )}
+                ) : (
+                  permisos.rol !== "superadmin" && (
+                    <Badge className="text-xs text-muted-foreground" variant="outline">
+                      Sin sucursal seleccionada
+                    </Badge>
+                  )
+                ))}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
           </div>
@@ -402,5 +449,44 @@ function TenantBrand({
         )}
       </div>
     </div>
+  );
+}
+
+function BranchSelector({
+  sucursales,
+  activeBranchId,
+  onSelectBranchId,
+  compact = false,
+}: {
+  sucursales: Sucursal[];
+  activeBranchId: string;
+  onSelectBranchId: (branchId: string) => void;
+  compact?: boolean;
+}) {
+  return (
+    <Select value={activeBranchId} onValueChange={onSelectBranchId}>
+      <SelectTrigger
+        aria-label="Cambiar sucursal activa"
+        className={
+          compact
+            ? "h-7 w-auto max-w-full gap-1.5 overflow-hidden rounded-full border-border bg-secondary px-2.5 text-xs font-medium text-secondary-foreground"
+            : "h-8 w-full min-w-0 max-w-full gap-1.5 overflow-hidden text-xs"
+        }
+      >
+        <span className="flex min-w-0 items-center gap-1.5 truncate">
+          <Store className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <span className="truncate">
+            <SelectValue placeholder="Selecciona una sucursal" />
+          </span>
+        </span>
+      </SelectTrigger>
+      <SelectContent>
+        {sucursales.map((branch) => (
+          <SelectItem key={branch.id} value={branch.id}>
+            {branch.nombre}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
