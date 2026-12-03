@@ -278,6 +278,7 @@ export async function resolveTenantSessionForUser(
         schemaMigrated: false,
       };
     }
+    console.error("[AutoSocial] No se pudo consultar perfiles:", perfilRes.error.message);
     return { perfil: null, empresa: null, schemaMigrated: true };
   }
 

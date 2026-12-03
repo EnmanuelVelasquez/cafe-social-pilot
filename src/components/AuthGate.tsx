@@ -62,6 +62,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const empresaActiva = useTenantStore((s) => s.empresaActiva);
   const perfilActual = useTenantStore((s) => s.perfilActual);
   const permisos = useTenantStore((s) => s.permisos);
+  const isTenantResolving = useTenantStore((s) => s.isTenantResolving);
 
   useEffect(() => {
     if (!supabase) {
@@ -83,21 +84,32 @@ export function AuthGate({ children }: { children: ReactNode }) {
         applyWhiteLabelThemeToDocument(null);
         bootstrappedUserIdRef.current = null;
       }
+      if (nextSession?.user && bootstrappedUserIdRef.current !== nextSession.user.id) {
+        bootstrappedUserIdRef.current = nextSession.user.id;
+        useTenantStore.getState().setTenantResolving(true);
+        void resolveTenantSessionForUser(client, nextSession.user)
+          .then((resolved) => {
+            if (!mounted || bootstrappedUserIdRef.current !== nextSession.user.id) return;
+            useTenantStore.getState().setTenantSession({
+              empresa: resolved.empresa,
+              perfil: resolved.perfil,
+            });
+            if (resolved.perfil?.rol === "superadmin" && !resolved.empresa) {
+              useBranchStore.getState().resetBranches();
+            }
+            applyWhiteLabelThemeToDocument(resolved.empresa?.color_principal);
+          })
+          .catch((err) => {
+            console.error("[AutoSocial] Error resolviendo sesión multiempresa:", err);
+            if (mounted) {
+              useTenantStore.getState().setTenantResolving(false);
+            }
+          });
+      }
+
       previousUserIdRef.current = nextUserId;
       setSession(nextSession);
       setIsChecking(false);
-
-      if (nextSession?.user && bootstrappedUserIdRef.current !== nextSession.user.id) {
-        bootstrappedUserIdRef.current = nextSession.user.id;
-        void resolveTenantSessionForUser(client, nextSession.user).then((resolved) => {
-          if (!mounted) return;
-          useTenantStore.getState().setTenantSession({
-            empresa: resolved.empresa,
-            perfil: resolved.perfil,
-          });
-          applyWhiteLabelThemeToDocument(resolved.empresa?.color_principal);
-        });
-      }
     };
 
     client.auth
@@ -189,12 +201,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isChecking) {
+  if (isChecking || isTenantResolving) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          <span>Verificando sesión segura…</span>
+          <span>
+            {isTenantResolving
+              ? "Cargando espacio y permisos…"
+              : "Verificando sesión segura…"}
+          </span>
         </div>
       </div>
     );

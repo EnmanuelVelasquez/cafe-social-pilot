@@ -5,6 +5,7 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
+  Loader2,
   Plus,
   RefreshCw,
   ShieldAlert,
@@ -68,6 +69,7 @@ interface TenantLiveMetrics {
 function SuperadminDashboard() {
   const {
     permisos,
+    isTenantResolving,
     empresasDisponibles,
     demoBranchesPool,
     demoMetricsByEmpresa,
@@ -145,6 +147,22 @@ function SuperadminDashboard() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permisos.canAccessSuperadmin]);
+
+  if (isTenantResolving) {
+    return (
+      <AppShell
+        title="Panel Superadmin"
+        subtitle="Administración central del SaaS AutoSocial AI"
+      >
+        <Card className="shadow-card">
+          <CardContent className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            <span>Verificando permisos de Superadministrador…</span>
+          </CardContent>
+        </Card>
+      </AppShell>
+    );
+  }
 
   if (!permisos.canAccessSuperadmin) {
     return (
@@ -310,7 +328,7 @@ function SuperadminDashboard() {
         )
       }
     >
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         {/* Resumen rápido */}
         <div className="grid gap-4 sm:grid-cols-4">
           <MetricMiniCard label="Total empresas" value={empresasDisponibles.length} />
@@ -329,7 +347,7 @@ function SuperadminDashboard() {
         </div>
 
         {/* Alta rápida de empresa */}
-        <Card className="shadow-card">
+        <Card className="min-w-0 shadow-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 font-display text-lg">
               <Plus className="h-5 w-5 text-primary" /> Alta rápida de empresa cliente
@@ -340,8 +358,8 @@ function SuperadminDashboard() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreateEmpresa} className="grid gap-4 sm:grid-cols-3">
-              <div className="space-y-1.5">
+            <form onSubmit={handleCreateEmpresa} className="grid min-w-0 gap-4 sm:grid-cols-3">
+              <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="sa-nombre">Nombre comercial *</Label>
                 <Input
                   id="sa-nombre"
@@ -356,7 +374,7 @@ function SuperadminDashboard() {
                   required
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="sa-slug">Ruta URL (/e/slug)</Label>
                 <Input
                   id="sa-slug"
@@ -365,7 +383,7 @@ function SuperadminDashboard() {
                   placeholder="panaderia-el-trigo"
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="sa-nit">NIT (opcional)</Label>
                 <Input
                   id="sa-nit"
@@ -374,13 +392,13 @@ function SuperadminDashboard() {
                   placeholder="900.123.456-7"
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label>Plan contratado</Label>
                 <Select
                   value={newPlan}
                   onValueChange={(val) => setNewPlan(val as TenantPlan)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 max-w-full overflow-hidden [&>span]:min-w-0 [&>span]:truncate">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -393,10 +411,10 @@ function SuperadminDashboard() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label>Color corporativo</Label>
                 <Select value={newColor} onValueChange={setNewColor}>
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 max-w-full overflow-hidden [&>span]:min-w-0 [&>span]:truncate">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -408,7 +426,7 @@ function SuperadminDashboard() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="sa-admin">Nombre admin inicial</Label>
                 <Input
                   id="sa-admin"
@@ -417,8 +435,8 @@ function SuperadminDashboard() {
                   placeholder="Nombre del dueño"
                 />
               </div>
-              <div className="sm:col-span-3 flex justify-end">
-                <Button type="submit" variant="cta" disabled={isCreating}>
+              <div className="flex justify-end sm:col-span-3">
+                <Button type="submit" variant="cta" className="w-full sm:w-auto" disabled={isCreating}>
                   <Building2 className="h-4 w-4" />
                   {isCreating ? "Creando empresa…" : "Crear empresa cliente"}
                 </Button>
@@ -428,12 +446,12 @@ function SuperadminDashboard() {
         </Card>
 
         {/* Listado de empresas y control */}
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-lg font-semibold">
               Empresas clientes ({filteredEmpresas.length})
             </h2>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {(["todas", "activa", "en_prueba", "suspendida"] as const).map((st) => (
                 <Button
                   key={st}
@@ -454,7 +472,7 @@ function SuperadminDashboard() {
             </div>
           </div>
 
-          <div className="grid gap-4">
+          <div className="grid min-w-0 gap-4">
             {filteredEmpresas.map((emp) => {
               const cfg = normalizeTenantConfig(emp.configuracion, emp.plan);
               const metrics = liveMetrics[emp.id] ?? {
@@ -465,10 +483,10 @@ function SuperadminDashboard() {
               };
 
               return (
-                <Card key={emp.id} className="shadow-card">
+                <Card key={emp.id} className="min-w-0 shadow-card">
                   <CardHeader className="pb-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1">
+                      <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <CardTitle className="font-display text-lg">{emp.nombre}</CardTitle>
                           <Badge
@@ -490,8 +508,8 @@ function SuperadminDashboard() {
                             {PLAN_DEFAULT_LIMITS[emp.plan].name}
                           </Badge>
                         </div>
-                        <CardDescription>
-                          Ruta: <code>{buildTenantEntryPath(emp.slug)}</code>
+                        <CardDescription className="break-words">
+                          Ruta: <code className="break-all">{buildTenantEntryPath(emp.slug)}</code>
                           {emp.nit ? ` · NIT ${emp.nit}` : ""} · Color:{" "}
                           <code>{emp.color_principal}</code>
                         </CardDescription>
@@ -533,9 +551,9 @@ function SuperadminDashboard() {
                     </div>
                   </CardHeader>
 
-                  <CardContent className="grid gap-4 border-t pt-4 md:grid-cols-3">
+                  <CardContent className="grid min-w-0 gap-4 border-t pt-4 md:grid-cols-3">
                     {/* Monitor de consumo */}
-                    <div className="space-y-1 text-xs text-muted-foreground">
+                    <div className="min-w-0 space-y-1 text-xs text-muted-foreground">
                       <p className="font-semibold text-foreground">Monitor de consumo</p>
                       <p>
                         Sucursales:{" "}
@@ -557,7 +575,7 @@ function SuperadminDashboard() {
                     </div>
 
                     {/* Plan y tope de sucursales */}
-                    <div className="space-y-2">
+                    <div className="min-w-0 space-y-2">
                       <Label className="text-xs">Plan comercial</Label>
                       <Select
                         value={emp.plan}
@@ -565,7 +583,7 @@ function SuperadminDashboard() {
                           void handleUpdateEmpresa(emp, { plan: val as TenantPlan })
                         }
                       >
-                        <SelectTrigger className="h-9 text-xs">
+                        <SelectTrigger className="h-9 w-full min-w-0 max-w-full overflow-hidden text-xs [&>span]:min-w-0 [&>span]:truncate">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -580,7 +598,7 @@ function SuperadminDashboard() {
                     </div>
 
                     {/* Activación de módulo Meta Graph API sin env var */}
-                    <div className="flex items-center justify-between rounded-xl border bg-muted/40 px-3 py-2.5">
+                    <div className="flex min-w-0 items-center justify-between gap-3 rounded-xl border bg-muted/40 px-3 py-2.5">
                       <div>
                         <p className="text-xs font-semibold text-foreground">
                           Módulo Meta Graph API
