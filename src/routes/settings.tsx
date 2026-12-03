@@ -191,6 +191,31 @@ function Settings() {
   const [cfgEstilo, setCfgEstilo] = useState(tenantCfg.pilares_defecto["Estilo de vida"]);
   const [isSavingParams, setIsSavingParams] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [liveAiCalls, setLiveAiCalls] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!supabase || !empresaActiva?.id || !permisos.canViewBillingAndExport) {
+      setLiveAiCalls(null);
+      return;
+    }
+    let active = true;
+    void Promise.all([
+      supabase
+        .from("activos")
+        .select("id", { count: "exact", head: true })
+        .eq("empresa_id", empresaActiva.id),
+      supabase
+        .from("publicaciones")
+        .select("id", { count: "exact", head: true })
+        .eq("empresa_id", empresaActiva.id),
+    ]).then(([actRes, pubRes]) => {
+      if (!active || actRes.error || pubRes.error) return;
+      setLiveAiCalls((actRes.count ?? 0) + (pubRes.count ?? 0) * 2);
+    });
+    return () => {
+      active = false;
+    };
+  }, [empresaActiva?.id, permisos.canViewBillingAndExport]);
 
   useEffect(() => {
     const fetchSucursales = async () => {
@@ -691,8 +716,8 @@ function Settings() {
       updateEmpresaLocal(empresaActiva.id, patch);
       applyWhiteLabelThemeToDocument(validColor);
       toast.success("Identidad de línea blanca actualizada");
-    } catch (err: any) {
-      toast.error(err?.message ?? "No se pudo guardar la línea blanca de la empresa");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "No se pudo guardar la línea blanca de la empresa");
     } finally {
       setIsSavingEmpresa(false);
     }
@@ -747,8 +772,8 @@ function Settings() {
         setInviteEmail("");
         toast.success(`Perfil de equipo creado para ${cleanNombre}`);
       }
-    } catch (err: any) {
-      toast.error(err?.message ?? "No se pudo añadir el integrante en Supabase");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "No se pudo añadir el integrante en Supabase");
     } finally {
       setIsInvitingMember(false);
     }
@@ -836,8 +861,8 @@ function Settings() {
       }
       updateEmpresaLocal(empresaActiva.id, { configuracion: nextConfig });
       toast.success("Parámetros operativos actualizados sin tocar código");
-    } catch (err: any) {
-      toast.error(err?.message ?? "No se pudieron guardar los parámetros en Supabase");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "No se pudieron guardar los parámetros en Supabase");
     } finally {
       setIsSavingParams(false);
     }
@@ -863,7 +888,15 @@ function Settings() {
           .order("fecha_publicacion", { ascending: false });
 
         if (error) throw error;
-        rows = ((data ?? []) as any[]).map((r) => ({
+        type ExportRow = {
+          id: string | number;
+          red_social?: string | null;
+          estado?: string | null;
+          fecha_publicacion?: string | null;
+          texto_copy?: string | null;
+          sucursales?: { nombre?: string | null } | null;
+        };
+        rows = ((data ?? []) as unknown as ExportRow[]).map((r) => ({
           id: String(r.id),
           sucursal: r.sucursales?.nombre ?? sucursalActiva?.nombre ?? "Principal",
           red_social: String(r.red_social ?? ""),
@@ -908,15 +941,20 @@ function Settings() {
       a.remove();
       URL.revokeObjectURL(url);
       toast.success(`Historial exportado en ${format.toUpperCase()}`);
-    } catch (err: any) {
-      toast.error(err?.message ?? "Error al exportar el historial");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Error al exportar el historial");
     } finally {
       setIsExporting(false);
     }
   };
 
   const planDetails = empresaActiva ? PLAN_DEFAULT_LIMITS[empresaActiva.plan] : PLAN_DEFAULT_LIMITS.emprendedor;
-  const aiCallsUsed = empresaActiva ? (demoMetricsByEmpresa[empresaActiva.id]?.aiCallsThisMonth ?? 0) : 0;
+  const aiCallsUsed =
+    supabase && liveAiCalls !== null
+      ? liveAiCalls
+      : empresaActiva
+        ? (demoMetricsByEmpresa[empresaActiva.id]?.aiCallsThisMonth ?? 0)
+        : 0;
   const aiQuota = evaluateAiQuotaStatus(aiCallsUsed, tenantCfg, empresaActiva?.plan ?? "emprendedor");
   const branchCap = canCreateBranchForTenant(
     sucursales.length,

@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import {
   CalendarClock,
@@ -157,8 +157,9 @@ function getStatusBadgeProps(status: PublishStatus): {
 }
 
 function Dashboard() {
+  const navigate = useNavigate();
   const { sucursalActiva } = useBranchStore();
-  const { empresaActiva } = useTenantStore();
+  const { empresaActiva, permisos } = useTenantStore();
   const tenantCfg = normalizeTenantConfig(
     empresaActiva?.configuracion,
     empresaActiva?.plan ?? "emprendedor",
@@ -180,6 +181,12 @@ function Dashboard() {
   useEffect(() => {
     setAuto(tenantCfg.modo_autonomo_defecto);
   }, [tenantCfg.modo_autonomo_defecto, empresaActiva?.id]);
+
+  useEffect(() => {
+    if (permisos.canAccessSuperadmin && !empresaActiva) {
+      void navigate({ to: "/superadmin" });
+    }
+  }, [permisos.canAccessSuperadmin, empresaActiva, navigate]);
 
   useEffect(() => {
     if (!sucursalActiva) {
@@ -975,6 +982,34 @@ function Dashboard() {
     { label: "Publicados este mes", value: publishedThisMonth, icon: CheckCircle2, tone: "bg-success-soft text-success" },
     { label: "Activos Disponibles en Galería", value: branchAssets.length, icon: ImageIcon, tone: "bg-violet-soft text-violet" },
   ];
+
+  if (permisos.canAccessSuperadmin && !empresaActiva) {
+    return (
+      <AppShell
+        title={<span className="text-cta">AutoSocial AI · Administración SaaS</span>}
+        subtitle="Gestión global de empresas clientes"
+      >
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <Card className="max-w-md text-center shadow-card">
+            <CardHeader className="items-center pb-2">
+              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary-soft text-primary">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm font-medium text-muted-foreground">
+                Tu sesión tiene rol de <strong>Superadministrador</strong>. Gestiona las empresas
+                clientes desde tu panel central.
+              </p>
+              <Button variant="cta" asChild>
+                <Link to="/superadmin">Abrir Panel Superadmin</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AppShell>
+    );
+  }
 
   if (!sucursalActiva) {
     return (
